@@ -30,7 +30,8 @@ conclusions change.
 
 While writing [`README.md`](README.md) and [`README_phMRI.md`](README_phMRI.md),
 reading the scripts end to end surfaced a set of defects. Most were fixed on
-`main`; one is held back on the `firstlevel-fixes` branch pending this audit.
+`main`; one was held back on the `firstlevel-fixes` branch pending this audit
+(merged 2026-09-10; the branch is now the tag `firstlevel-fixes-review`).
 
 In `s2_fit_model`, `s2a_fit_model_multisess_multitask` (twice) and
 `s1b_fit_phMRI_model`, the motion block reads:
@@ -273,13 +274,13 @@ to C essentially unchanged (0.5–4%), where the simple effects shrink 10–20%.
 
 ## Repository state
 
-**The fix is on `main`, merged 2026-09-10.** `firstlevel-fixes` has served its
-purpose and is no longer the place to look.
+**The fix is on `main`, merged 2026-09-10.** The `firstlevel-fixes` branch has
+served its purpose; on 2026-11-30 it was deleted and replaced by a tag.
 
-| Branch | Contents |
+| Ref | Contents |
 |---|---|
-| `main` | everything: the two READMEs, both audit tools, and the four `varfun(deriv,…)` → `varfun(zscore,…)` lines |
-| `firstlevel-fixes` | merged into `main`; retained only as the record of how the fix was reviewed |
+| `main` (branch) | everything: the two READMEs, both audit tools, and the four `varfun(deriv,…)` → `varfun(zscore,…)` lines |
+| `firstlevel-fixes-review` (tag, `d066118`) | the former `firstlevel-fixes` branch tip, merged into `main`; kept only as the record of how the fix was reviewed |
 
 `CANlab_help_examples` `master` carries a pointer to the first-level guides.
 
