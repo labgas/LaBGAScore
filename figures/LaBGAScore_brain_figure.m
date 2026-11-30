@@ -316,9 +316,14 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_brain_figure.m         v1.0
+% LaBGAScore_brain_figure.m         v1.1
 %
-% last modified: 2026/11/26
+% last modified: 2026/11/30
+%
+% v1.1: smaller topography insets in the zoom layout ('zoom_inset',
+%       'topography') where several boxes share one slice: fonts 1 pt
+%       smaller and shorter, narrower axes, so neighbouring insets' tick
+%       labels no longer collide. One inset per slice is unchanged.
 %
 %
 
@@ -2251,7 +2256,7 @@ key_w = topo * (0.07 * inner(3) + 0.02);              % the insets' own colorbar
 cw = (inner(3) - key_w) / nmain;
 pn.zoom_links = struct('main', {}, 'inset', {}, 'box', {}, 'topo', {});
 pn.zoom_topo = topo;
-insets = struct('ax', {}, 'T', {}, 'name', {});
+insets = struct('ax', {}, 'T', {}, 'name', {}, 'small', {});
 rois = {};
 
 for m = 1:nmain
@@ -2282,24 +2287,29 @@ for m = 1:nmain
     [~, slot] = sort(px); slot(slot) = 1:nb;
     % room for the names ABOVE the insets: inside, they covered the very
     % detail the inset is there to show
-    th = ~isempty(names) * (Q.fontsize - 1) * 0.3528 * 1.6 / H(2);
+    % topography insets from several boxes on one slice stand side by side
+    % with no gap, and their rotated tick labels collide: draw them smaller
+    crowd = topo && nb > 1;
+    th = ~isempty(names) * (Q.fontsize - 1 - crowd) * 0.3528 * 1.6 / H(2);
     for b = 1:nb
         bx = boxes(b, :);
         if topo
-            ih = inner(4) * 0.38 - th;
+            ih = inner(4) * (0.38 - 0.12 * crowd) - th;
         else
             aspect = (bx(4) - bx(3)) / (bx(2) - bx(1));    % height / width in mm
             ih = min(inner(4) * 0.36 - th, iw * aspect * H(1) / H(2));
         end
-        % a 3-D inset needs room on its left for the height ticks
-        ml = 0.04 + 0.1 * topo;
-        ipos = [inner(1) + (m - 1) * cw + (slot(b) - 1) * iw + iw * ml, inner(2) + inner(4) - th - ih, iw * (0.96 - ml), ih];
+        % a 3-D inset needs room on its left for the height ticks and, next to
+        % another inset, on its right for the tick labels of its rotated floor
+        ml = 0.04 + 0.1 * topo + 0.08 * crowd;
+        mr = 0.04 + 0.14 * crowd;
+        ipos = [inner(1) + (m - 1) * cw + (slot(b) - 1) * iw + iw * ml, inner(2) + inner(4) - th - ih, iw * (1 - ml - mr), ih];
         ax_in = axes('Parent', fig, 'Position', ipos);
         name = '';
         if numel(names) >= b, name = names{b}; end
         if topo
             insets(end+1) = struct('ax', ax_in, 'T', zoom_topography(pn.map, Q, orient, coord, bx, Z(m).roi_name), ...
-                'name', name); %#ok<AGROW>
+                'name', name, 'small', crowd); %#ok<AGROW>
         else
             o = add_montage(o, fig, orient, slice_xyz(orient, coord), ax_in);
             pn.montages(end+1) = numel(o.montage);
@@ -2341,10 +2351,11 @@ zl = [min(allz, [], 'omitnan') max(allz, [], 'omitnan')];
 cm = get_colormap(Q.colormap);
 floor_on = ~isempty(Q.floor) && Q.floor;
 for i = 1:numel(insets)
-    draw_topo_surface(insets(i).ax, insets(i).T, clim, zl, cm, Q, floor_on, true);
+    fs = inset_fontsize(Q, insets(i).small);
+    draw_topo_surface(insets(i).ax, insets(i).T, clim, zl, cm, Q, floor_on, true, fs);
     if i > 1, set(insets(i).ax, 'ZTickLabel', {}); end          % one shared scale, read on the first
     if ~isempty(insets(i).name)
-        title(insets(i).ax, insets(i).name, 'FontSize', Q.fontsize - 1, 'FontWeight', 'normal', 'Interpreter', 'none');
+        title(insets(i).ax, insets(i).name, 'FontSize', fs, 'FontWeight', 'normal', 'Interpreter', 'none');
     end
 end
 
@@ -2353,12 +2364,13 @@ if strcmp(lab, 'value') && ~isempty(pn.C) && isfield(pn.C, 'label') && ~isempty(
     lab = pn.C.label;
 end
 if startsWith(lab, '\it'), lab = ['{' lab '}']; end      % italic for the symbol only
+fs = inset_fontsize(Q, any([insets.small]));
 pos = get(insets(end).ax, 'Position');
 cb = colorbar(insets(end).ax, 'eastoutside');
-cb.FontSize = Q.fontsize - 1;
+cb.FontSize = fs;
 cb.LineWidth = 0.4;
 cb.Label.String = [lab ' (topographies)'];
-cb.Label.FontSize = Q.fontsize - 1;
+cb.Label.FontSize = fs;
 set(insets(end).ax, 'Position', pos);
 cb.Position = [inner(1) + inner(3) - key_w + 0.01, pos(2) + pos(4) * 0.15, 0.01, pos(4) * 0.7];
 pn.topography = struct('clim', clim, 'zlim', zl, 'n_insets', numel(insets));
@@ -3434,10 +3446,10 @@ T = struct('mode', 'slice', 'u', uu, 'v', vv, 'Z', Z, 'axes', {names([u v])}, ..
 end
 
 
-function draw_topo_surface(ax, T, clim, zl, cm, Q, floor_on, compact)
+function draw_topo_surface(ax, T, clim, zl, cm, Q, floor_on, compact, fs)
 % The fitted or raw surface, on given colour (clim) and height (zl) limits so
 % that several topographies can share one scale. compact: an inset - short
-% axis labels, no height label.
+% axis labels, no height label. fs: font size (default Q.fontsize - 1).
 
 hold(ax, 'on');
 surf(ax, T.u, T.v, T.Z', 'EdgeColor', [0.15 0.15 0.15], 'EdgeAlpha', 0.25, 'FaceColor', 'interp', 'LineWidth', 0.2);
@@ -3450,7 +3462,8 @@ if floor_on
     draw_topography_floor(ax, T, zfloor, cm, clim);
 end
 
-set(ax, 'ZLim', [zfloor zl(2) + 0.05 * diff(zl)], 'Box', 'off', 'FontSize', Q.fontsize - 1, ...
+if nargin < 9, fs = Q.fontsize - 1; end
+set(ax, 'ZLim', [zfloor zl(2) + 0.05 * diff(zl)], 'Box', 'off', 'FontSize', fs, ...
     'TickDir', 'out', 'LineWidth', 0.4, 'XGrid', 'on', 'YGrid', 'on', 'ZGrid', 'on', 'GridAlpha', 0.15);
 view(ax, Q.topo_view);
 if compact
@@ -3458,13 +3471,23 @@ if compact
     % are all the ticks it has room for
     set(ax, 'XTick', [ceil(min(T.u)) floor(max(T.u))], 'YTick', [ceil(min(T.v)) floor(max(T.v))], ...
         'ZTick', unique([round(clim(1), 1) 0 round(clim(2), 1)]));
-    xlabel(ax, [T.axes{1} ' (mm)'], 'FontSize', Q.fontsize - 1);
-    ylabel(ax, [T.axes{2} ' (mm)'], 'FontSize', Q.fontsize - 1);
+    xlabel(ax, [T.axes{1} ' (mm)'], 'FontSize', fs);
+    ylabel(ax, [T.axes{2} ' (mm)'], 'FontSize', fs);
 else
     xlabel(ax, axis_label(T.axes{1}), 'FontSize', Q.fontsize - 1);
     ylabel(ax, axis_label(T.axes{2}), 'FontSize', Q.fontsize - 1);
     zlabel(ax, Q.zlabel, 'FontSize', Q.fontsize - 1, 'Interpreter', 'tex');
 end
+
+end
+
+
+function fs = inset_fontsize(Q, small)
+% Topography insets: 1 pt below the annotation size; insets sharing a slice
+% (small) one more, never under 5 pt.
+
+fs = Q.fontsize - 1;
+if small, fs = max(Q.fontsize - 2, 5); end
 
 end
 

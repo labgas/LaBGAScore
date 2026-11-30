@@ -223,9 +223,12 @@ file written. Use it for the figure legend and the methods section.
 
 Made by [`LaBGAScore_brain_figure_example.m`](LaBGAScore_brain_figure_example.m) on
 CanlabCore's `emotionreg` sample (30 participants, one-sample t-test), headless,
-2026-11-27; the number is the example section with the call. The copies here
-are downscaled to 1200 px wide for the README - the script writes them at
-`'dpi'` (300 in the example, 600 by default). `emotionreg` is coarse
+2026-11-27 (section 11d re-rendered 2026-11-30); the number is the example
+section with the call. The copies here are all downscaled by the same factor,
+to about 165 dpi (1200 px for a 183 mm double-column figure, 584 px for an
+89 mm single-column one), so text compares across them as it would in print -
+the script writes them at `'dpi'` (300 in the example, 600 by default).
+`emotionreg` is coarse
 (3.4 x 3.4 x 4.5 mm) and in an older template than the default underlay, so its
 blobs overhang the cortex more than LaBGAS data will (see `'clip_mask'`).
 To refresh them, run the example and copy the png files in, downscaled; the
