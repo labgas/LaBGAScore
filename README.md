@@ -131,7 +131,7 @@ Both assume local repos live under `/data/master_github_repos` (see `githubrootd
 
 **`pet/`** — PET-specific pipeline: path setup (`a_set_up_paths_always_run_first.m`, `a2_set_default_options.m`), DICOM-to-BIDS conversion, preprocessing, kinetic modeling (e.g. `LaBGAScore_pet_model_TSPO_DPA714.m`), prep/signature-application scripts mirroring the fMRI `prep_*` naming, and a PLS/ENet pipeline runner. `functions/LCN_*.m` are the vendored legacy KU Leuven PET-processing functions.
 
-**`mrs/`** — MRS pipeline built on Osprey: BIDS conversion (`LaBGAScore_prep_mrs2bids.m`), GE/Philips Osprey jobfiles (single- and multi-session), and run scripts (`LaBGAScore_mrs_run_osprey_GE.m`/`_Philips.m`).
+**`mrs/`** — single-voxel MRS pipeline built on Osprey: BIDS conversion (`LaBGAScore_prep_mrs2bids.m`), GE/Philips Osprey jobfiles (single- and multi-session), and run scripts (`LaBGAScore_mrs_run_osprey_GE.m`/`_Philips.m`) that run Osprey per voxel and export one results spreadsheet per voxel. See [`mrs/README.md`](mrs/README.md) for the chain, the naming the scripts rely on, and the privacy issue with Philips SPAR files.
 
 **`cosmomvpa/`** — `LaBGAScore_cosmomvpa_searchlight_rsa.m`: first-level representational similarity analysis (behavioral vs. neural dissimilarity, leave-one-run-out cross-validation) plus group-level permutation/TFCE testing, via CoSMoMVPA.
 

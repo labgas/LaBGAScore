@@ -65,14 +65,89 @@
 %   specific locations as described above.
 %
 %
+%   In the LaBGAS workflow, a study's renamed copy of this jobfile is called
+%   by [study_prefix]_mrs_s1_run_osprey_GE.m (a renamed copy of
+%   LaBGAScore_mrs_run_osprey_GE.m) through OspreyJob, once per voxel.
+%   It does the following:
+%
+%   1. define rootdir, BIDSdir, derivospreydir, results_suffix, voxelname
+%     and acq_type
+%     NOTE: OspreyJob runs this file in its own workspace, so it cannot see
+%         the run script's variables: rootdir, voxelname and results_suffix
+%         are set here, and the run script checks that they agree with its
+%         own
+%
+%   2. specify sequence information (section 1) and data handling and
+%     modeling options (section 2)
+%
+%   3. loop over BIDS/sub-*/ses-* and, for every subject and session that has ALL of
+%       BIDS/sub-*/ses-*/mrs/<sub>_<ses>_acq-<voxelname><acq_type>.7 (metabolite, with
+%       the water reference in the same P-file, so files_ref stays empty)
+%       BIDS/sub-*/ses-*/anat/<sub>_<ses>_T1w.nii(.gz) (structural, for OspreyCoreg/OspreySeg)
+%     add them to the file lists files, files_nii
+%     NOTE: a dataset missing any of these files is skipped with a message
+%         naming what is missing; the checks run before anything is added,
+%         so the file lists always stay the same length
+%     NOTE: these file lists decide which datasets are analyzed; the run
+%         script writes the stat file from them
+%
+%   4. specify the stat file (section 4) and output folder (section 5)
+%
+%
+% *OPTIONS*
+%
+% * rootdir         root directory of the superdataset, hardcoded because
+%                   this file cannot see the run script's workspace,
+%                   STUDY-SPECIFIC
+%
+% * results_suffix  '' (default) for one analysis per voxel; set to e.g.
+%                   'Prob_L1' in a copy of this jobfile named with that
+%                   suffix to run another analysis with different settings
+%                   on the same voxel; must equal results_suffix in the run
+%                   script
+%
+% * voxelname       name of the voxel this jobfile analyzes, one jobfile per
+%                   voxel, STUDY-SPECIFIC
+%
+% * acq_type        type of MRS sequence, as in the BIDS label
+%                   'acq-[voxelname][acq_type]'
+%
+% The Osprey options (seqType, editTarget, dataScenario, opts.*) are
+% documented inline in sections 1 and 2 below.
+%
+%
+% *DEPENDENCIES*
+%
+% Osprey (https://github.com/schorschinho/osprey) on the Matlab path WITH
+% subfolders; tested with the LaBGAS clone at
+% /data/master_github_repos/osprey (Osprey 2.5.0, commit 6dcf566)
+%
+% spm12 on Matlab path WITHOUT subdirectories (OspreyCoreg, OspreySeg)
+%
+%
 % *NOTES*
 %
-%   The commented-out results_suffix assignment near the top of the
-%   variable-definition section (e.g. results_suffix = 'Prob_L1';) is a
-%   manual toggle: uncomment and set it to run multiple analyses with
-%   different settings on the same voxel, writing to a separate
-%   stat-file/output-folder suffix. Leave it commented out to run a
-%   single analysis per voxel.
+%   results_suffix is always defined in the variable-definition section,
+%   as '' by default: set it (e.g. results_suffix = 'Prob_L1';) to run
+%   multiple analyses with different settings on the same voxel, writing to
+%   a separate stat-file/output-folder suffix. Leave it '' to run a single
+%   analysis per voxel. (Until 2026-11-30 this was a commented-out line
+%   tested with try/catch.)
+%
+%   Name the study copy
+%   [study_prefix]_mrs_s0_osprey_jobfile_[voxelname]_GE.m,
+%   with _[results_suffix] appended when it is set, in code/mrs; that is
+%   the name the run script looks for. Use
+%   LaBGAScore_mrs_osprey_single_sess_jobfile_GE.m for single-session studies.
+%
+%   opts.ECC.raw = 1, because GE data are not eddy-current corrected on the
+%   scanner (the Philips version sets 0)
+%
+%   The Osprey text under *USAGE* above, including the paragraph on strrep
+%   and which, is Osprey's own documentation of its example jobfile and is
+%   kept as is; this jobfile uses direct paths built from rootdir instead.
+%
+%   See mrs/README.md for the whole chain.
 %
 %
 % -------------------------------------------------------------------------
@@ -106,6 +181,21 @@
 %       as using existing fmriprep segmentations caused dimensionality
 %       errors
 %
+%       Lukas Van Oudenhove (KU Leuven, 2026-11-30)
+%       --> results_suffix always defined, tested with isempty instead of
+%       try/catch
+%       --> all files of a dataset checked before it is added to any file
+%       list, so a missing file skips that dataset
+%       --> fixed the path test for an unzipped T1w (a filesep where an
+%       underscore belongs meant the .nii branch never ran)
+%       (see markings with %LVO 2026-11-30)
+%
+% -------------------------------------------------------------------------
+%
+% LaBGAScore_mrs_osprey_jobfile_GE.m                        v1.0
+%
+% last modified: 2026/11/30
+%
 % -------------------------------------------------------------------------
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -123,7 +213,7 @@ derivrootdir = fullfile(rootdir,'derivatives');
 
 derivospreydir = fullfile(derivrootdir,'osprey');
 
-% results_suffix = 'Prob_L1'; % LVO 2025-01-17: use if you want to run analyses with different settings on the same voxel; comment out if you only want to run one analysis per voxel
+results_suffix = ''; % LVO 2025-01-17: '' for one analysis per voxel; e.g. 'Prob_L1' to run analyses with different settings on the same voxel; LVO 2026-11-30: always defined, and must equal results_suffix in the run script
 
 voxelname = 'LINS';
 
@@ -299,14 +389,21 @@ for kk = 1:length(subs)
             % (MANDATORY)
             dir_metabolite = dir([sess(ll).folder filesep sess(ll).name filesep 'mrs' filesep subs(kk).name '_' sess(ll).name '_acq-' voxelname acq_type '.7']); %LVO 2024-10-24, fixed to GE .7 format 2026-08-19
             dir_nii = dir([sess(ll).folder filesep sess(ll).name filesep 'anat' filesep subs(kk).name '_' sess(ll).name '_T1w.nii*']); %LVO 2025-01-09 wildcard to accept both zipped and unzipped format
-                if isempty(dir_metabolite) || isempty(dir_nii) % LVO 2024-10-24 & 2025-01-08
-                    fprintf('\n');
-                    fprintf('no GE mrs or anatomical data found in %s, skipping subject, please check',[subs(kk).folder filesep subs(kk).name])
-                    fprintf('\n');
-                    continue
-                else
-                    files(counter) = {[dir_metabolite(end).folder filesep dir_metabolite(end).name]};
-                end
+
+            % LVO 2026-11-30: check all files BEFORE adding this dataset to any
+            % list, so a missing file skips the dataset instead of leaving the
+            % lists unequal or stopping the whole job
+            missing = {};
+            if isempty(dir_metabolite), missing{end+1} = 'metabolite'; end %#ok<SAGROW>
+            if isempty(dir_nii), missing{end+1} = 'T1w'; end %#ok<SAGROW>
+            if ~isempty(missing)
+                fprintf('\n');
+                fprintf('no GE %s data found for %s %s, skipping, please check', strjoin(missing,'/'), subs(kk).name, sess(ll).name)
+                fprintf('\n');
+                continue
+            end
+
+            files(counter) = {[dir_metabolite(end).folder filesep dir_metabolite(end).name]};
 
             % Specify water reference data for eddy-current correction (same sequence as metabolite data!)
             % (OPTIONAL)
@@ -326,8 +423,8 @@ for kk = 1:length(subs)
             % Link to single NIfTI (*.nii) files for Siemens and Philips data
             % Link to DICOM (*.dcm) folders for GE data
             % NOTE: choose this option to use spm routines to perform segmentation (Osprey default) %LVO 2024-02-16
-            if exist([sess(ll).folder filesep sess(ll).name filesep 'anat' filesep subs(kk).name filesep sess(ll).name '_T1w.nii'],'file') %LVO 2025-01-09 adapted to accept both zipped and unzipped format
-                files_nii(counter)  = {[sess(ll).folder filesep sess(ll).name filesep 'anat' filesep subs(kk).name filesep sess(ll).name '_T1w.nii']};
+            if exist([sess(ll).folder filesep sess(ll).name filesep 'anat' filesep subs(kk).name '_' sess(ll).name '_T1w.nii'],'file') %LVO 2025-01-09 adapted to accept both zipped and unzipped format; LVO 2026-11-30 fixed path (filesep -> '_')
+                files_nii(counter)  = {[sess(ll).folder filesep sess(ll).name filesep 'anat' filesep subs(kk).name '_' sess(ll).name '_T1w.nii']};
             else
                 files_nii(counter)  = {[sess(ll).folder filesep sess(ll).name filesep 'anat' filesep subs(kk).name '_' sess(ll).name '_T1w.nii.gz']};
             end
@@ -367,10 +464,10 @@ end % for loop subjects %LVO 2024-02-16
 % the number of included groups. If no group is supplied the data will be
 % treated as one group. (You can always use the direct path)
 
-try
-    file_stat = fullfile(derivospreydir, voxelname, ['stat_GE_' results_suffix '.csv']); % LVO 2025-01-17 added results_suffix to filename
-catch
+if isempty(results_suffix) % LVO 2026-11-30 explicit test instead of try/catch
     file_stat = fullfile(derivospreydir, voxelname, 'stat_GE.csv');
+else
+    file_stat = fullfile(derivospreydir, voxelname, ['stat_GE_' results_suffix '.csv']); % LVO 2025-01-17 added results_suffix to filename
 end
 
 
@@ -383,10 +480,10 @@ end
 % Specify output folder (you can always use the direct path)
 % (MANDATORY)
 
-try
-    outputFolder = fullfile(derivospreydir, voxelname, 'GE', results_suffix); % LVO 2025-01-17 added results_suffix subfolder
-catch
+if isempty(results_suffix) % LVO 2026-11-30 explicit test instead of try/catch
     outputFolder = fullfile(derivospreydir, voxelname, 'GE');
+else
+    outputFolder = fullfile(derivospreydir, voxelname, 'GE', results_suffix); % LVO 2025-01-17 added results_suffix subfolder
 end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
