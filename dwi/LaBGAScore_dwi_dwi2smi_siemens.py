@@ -9,6 +9,7 @@ import matlab.engine
 import argparse
 import sys # for sys.path.insert of localizing mrtrix_io folder (EJ 2026-11-30)
 sys.path.insert(0, '/data/master_github_repos/mrtrix_io')  # directory of mrtrix_io folder (EJ 2026-11-30)
+# Note: mrtrix_io is stored as /path/to/folder/mrtrix_io/mrtrix_io/io/...
 
 from mrtrix_io.io import load_mrtrix, save_mrtrix
 from mrtrix_io.io.image import Image
