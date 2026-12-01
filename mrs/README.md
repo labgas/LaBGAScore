@@ -25,6 +25,7 @@ what has gone wrong before.
 - [What lands on disk](#what-lands-on-disk)
 - [Dependencies](#dependencies)
 - [Privacy: SPAR files hold names and dates of birth](#privacy-spar-files-hold-names-and-dates-of-birth)
+- [Using a repeated acquisition](#using-a-repeated-acquisition)
 - [Known limitations and traps](#known-limitations-and-traps)
 
 ---
@@ -275,6 +276,73 @@ and turned off because it caused errors in `OspreyLoad`. Until that is solved,
 decide where `BIDS/*/mrs` may be pushed **before** the first `datalad save` of a
 new study's MRS data.
 
+## Using a repeated acquisition
+
+When a voxel was acquired twice and the other acquisition should be used, switch
+that session in `BIDS` and rerun the voxel into a **new results folder**, so the
+old results stay for comparison. Tested end to end on 2026-11-30 on a scratch copy
+of `proj_moodbugs_wp2` (2 subjects × 2 sessions; `BIDS` and `derivatives` as
+DataLad datasets with the study's `.gitattributes`), switching sub-RIF009 ses-01
+LINS from series 4 to 6. Run nothing else in the project meanwhile, and run each
+`git`/`datalad` command from inside the subdataset shown.
+
+1. **Replace the session's files in `BIDS`.** `.SDAT` and `.SPAR` files are under
+   100 KB, so they are in git, not the annex.
+   ```
+   cd BIDS
+   git rm sub-RIF009/ses-01/mrs/sub-RIF009_ses-01_acq-LINSpress_*
+   ```
+   Set `series2use` in the study's `mrs2bids` copy, one row for **every** voxel
+   of that session (here LINS 6, RINS 5), and run it from the project root. It
+   prints `LINS <- series 6`; the other voxel's files are identical and left
+   alone. Then, inside `BIDS`:
+   ```
+   datalad save -m "sub-RIF009 ses-01 LINS: repeat, series 6" sub-RIF009/ses-01/mrs
+   ```
+   (`datalad save -d BIDS <path>` from the project root errored in the test.)
+2. **New results folder.** Copy the voxel's jobfile to
+   `<prefix>_mrs_s0_osprey_jobfile_<voxel>_<scanner>_<suffix>.m` and set
+   `results_suffix = '<suffix>'` in it **and** in the run script; set the run
+   script's `voxelnames` to that voxel only. Results go to
+   `derivatives/osprey/<voxel>/<scanner>/<suffix>/`, `stat_<scanner>_<suffix>.csv`
+   and `OspreyTestResults_<voxel>_<scanner>_<suffix>.xlsx`.
+3. **Unlock the segmentation cache.** Without this the run fails in `OspreySeg`
+   (verified). Unlocking copies the content into the working tree: 3.8 GB for
+   `proj_moodbugs_wp2`.
+   ```
+   cd derivatives
+   git annex unlock FilesSPM
+   ```
+4. **Run the voxel** with the study's run script. It reprocesses every dataset of
+   that voxel but reuses the segmentation (5 min against 18 for the 4 test
+   datasets). In the test only the switched session changed; the other three
+   matched the old results within 2·10⁻⁵. If a run fails, delete what it left
+   before retrying: unzipped `*.nii` in `FilesSPM`, an unzipped `*_T1w.nii` in
+   `BIDS/.../anat`, the new `<suffix>` folder and its `stat` file.
+5. **Compare** the session's row in the old and new spreadsheets: the `QC.*`
+   columns (`Cr_SNR`, `Cr_FWHM`, `water_FWHM`, `relResA`) and the metabolites of
+   interest. If the original acquisition is better after all, `git revert` the
+   `BIDS` commit from step 1 and delete the new results.
+6. **Restore what Osprey rewrote, then save only the new results.** Osprey
+   re-gzips the `FilesSPM` maps and the `BIDS` T1w: same images (verified for
+   all 16 maps and 4 T1w), new bytes, so saving them would store all of them a
+   second time for nothing.
+   ```
+   cd derivatives
+   git checkout -- FilesSPM
+   git annex lock FilesSPM
+   datalad save -m "<voxel> rerun, <session> repeat" osprey/<voxel>/<scanner>/<suffix> osprey/<voxel>/stat_<scanner>_<suffix>.csv
+   cd ../BIDS
+   git reset -q -- 'sub-*/ses-*/anat/*_T1w.nii.gz'
+   git checkout -- 'sub-*/ses-*/anat/*_T1w.nii.gz'
+   ```
+   The last two undo the run script's `git annex unannex` (single-session
+   studies: `sub-*/anat/*_T1w.nii.gz`). Afterwards `git status` is clean in both
+   subdatasets, and no annex content is missing.
+
+The new results then sit beside the old ones. Which set the paper uses is the
+study's decision; record it in the study's `CLAUDE.md`.
+
 ## Known limitations and traps
 
 Established by reading the code and, where stated, by running it.
@@ -319,8 +387,8 @@ had affected `proj_cfs` and `proj_moodbugs_wp2`:
   The hemisphere labels are right (checked against `lr_off_center`), and in
   sub-0081 both acquisitions are complete and at the same position. Whether the
   first or the repeat should have been used is a quality decision for each study;
-  only if a repeat is preferred does that session need its BIDS `mrs` files
-  removed, `mrs2bids` rerun with `series2use`, and that voxel's Osprey run redone.
+  if a repeat is preferred, follow [Using a repeated
+  acquisition](#using-a-repeated-acquisition).
 
 No study needs a rerun because of these fixes: study copies in `code/mrs` were
 not changed, and the test below reproduces their numbers.
@@ -356,29 +424,33 @@ fixed templates, `sourcedata`/`BIDS`/`derivatives` reduced to a few subjects):
   residual relative to noise) varies at the fifth significant digit between runs.
   Subject and session labels were right in every test spreadsheet.
 
+**Test inputs must be copies.** These runs first linked the T1w files to the
+studies' annex objects. Osprey gzips the T1w back in place, wrote through the
+link, and changed six annex objects in `proj_cfs` and `proj_moodbugs_wp2`, which
+have to be restored from GIN. Build a test project with `cp -L`, never with links
+into a study.
+
 ### Remaining
 
 - **`git annex unannex` modifies `BIDS`.** The run script unannexes every T1w on
-  every run, and Osprey/SPM then write the unzipped T1w and segmentation into
-  `BIDS/sub-*/anat`. Both show up as changes in the BIDS subdataset. Do not
-  `datalad save` `BIDS` while a run is going. The unannex is required, not
-  cosmetic: after segmentation `OspreySeg` gzips the T1w back over the original
-  `.nii.gz`, which fails on a locked (read-only) annex file — observed in the
-  2026-11-30 test. The re-gzipped file decompresses to the identical image but
-  has different bytes, so `BIDS` shows it as modified.
+  every run. Osprey unzips each T1w next to the original and, after segmentation,
+  gzips it back over the `.nii.gz` and deletes the `.nii`. The unannex is
+  required: on a locked (read-only) annex file that gzip fails. The re-gzipped
+  file decompresses to the identical image but has different bytes. Do not
+  `datalad save` `BIDS` while a run is going, and afterwards restore rather than
+  save the T1w (step 6 below).
 - **Segmentation is cached in `derivatives/FilesSPM`**, keyed by T1w file name
   only. `OspreySeg` reuses it when `<T1w>_seg8.mat` is there instead of
   segmenting again, so after replacing a subject's T1w, delete that subject's
   `FilesSPM` files first.
-- **Re-running a saved study will probably fail on `FilesSPM`.** On the reuse
-  path `OspreySeg` gunzips the `c1_`-`c3_` maps and later gzips them back over
-  the originals; in `proj_cfs` and `proj_moodbugs_wp2` those are annexed
-  (`derivatives/FilesSPM`, 720 files tracked in `proj_cfs`), i.e. read-only,
-  which is the failure seen for the T1w above. Read from the Osprey 2.5.0 code,
-  not run: `git annex unlock` that subject's `FilesSPM` files before a rerun.
-- **Re-running a voxel.** When the output folder already holds an Osprey
-  container of the same name, `OspreyJob` asks interactively whether to overwrite
-  it.
+- **Re-running a saved study fails on a locked `FilesSPM`.** On the reuse path
+  `OspreySeg` gunzips the maps and gzips them back over the originals; once
+  `derivatives` is saved they are read-only annex files, and the run stops with
+  *"Could not open file ...transformation_field.nii.gz for writing"*. Verified
+  on 2026-11-30. `git annex unlock FilesSPM` first (step 3 below).
+- **Re-running into an existing folder.** When the output folder already holds
+  an Osprey container of the same name, `OspreyJob` asks interactively whether to
+  overwrite it, which a headless run cannot answer. Use a new `results_suffix`.
 - **GE P-file numbers wrap around** to low numbers after the highest one; a
   session straddling that would be ordered wrongly. The printed mapping shows it.
 - **Philips file names must end in `_<series>_<subseries>_raw_act`** for
