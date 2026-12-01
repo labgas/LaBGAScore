@@ -1,6 +1,6 @@
 #!/bin/bash
 
-HOME_DIR=/data/proj_SY-NAPS/proj_SY-NAPS_WP2
+HOME_DIR=/data/proj_SY-NAPS/proj_SY-NAPS_WP2   # project-specific home directory
 
 #----------------------------------------------------------------------------------------#
 
@@ -57,16 +57,23 @@ echo "Finished preprocessing DWI data for subject $subject_id"
 
 cd $SMI_DIR
 
-LD_LIBRARY_PATH=/opt/MATLAB/2021a/bin/glnxa64:$LD_LIBRARY_PATH /opt/anaconda3/envs/dwi_smi/bin/python "$CODE_DIR/synapswp2_dwi_dwi2smi_siemens.py" \
+LD_LIBRARY_PATH=/opt/MATLAB/2021a/bin/glnxa64:$LD_LIBRARY_PATH /opt/anaconda3/envs/dwi_smi/bin/python "$CODE_DIR/LaBGAScore_dwi_dwi2smi_siemens.py" \
     --dwi "$PREPROC_DIR/dwi.mif" --noise "$PREPROC_DIR/preprocessing/noiselevel.mif" \
     --grad "$PREPROC_DIR/tmp/gbtable.txt" --nthreads 20 --output "${subject_id}_desc-smi_dwi.mif"
 
-echo "Finished preprocessing DWI data for subject $subject_id"
+echo "Finished SMI processing of DWI data for subject $subject_id"
 
 cd $PREPROC_DIR
-mv dwi.nii.gz "${subject_id}_desc-preproc_dwi.nii.gz"
-mv dwi.mif "${subject_id}_desc-preproc_dwi.mif"
-mv preprocessing/dwi_raw.nii.gz "$BIDS_DIR/${subject_id}_dwi.nii.gz"
-mv preprocessing/dwi_raw.mif "$BIDS_DIR/${subject_id}_dwi.mif"
+mv dwi.nii.gz "${subject_id}_desc-preproc_dwi.nii.gz"                                       # BIDS-convert preprocessed NIfTIs (EJ 2026-12-01)
+mv tmp/gbtable.txt "${subject_id}_desc-preproc_gbtable.txt"                                 # Move gradient table .txt file to main preprocessing folder (EJ 2026-12-01)                              
+mv preprocessing/dwimotioncorrect-tmp*/motion.txt "${subject_id}_desc-preproc_motion.txt"   # Move motion .txt file to main preprocessing folder (EJ 2026-12-01)
+mv preprocessing/dwi_raw.nii.gz "$BIDS_DIR/${subject_id}_dwi.nii.gz"                        # Move and BIDS-convert concatenated raw diffusion NIfTIs (EJ 2026-12-01)
+
+# Remove redundant preprocessing output and subject log (EJ 2026-12-01)
+rm dwi.mif
+rm -r preprocessing
+rm -r raw
+rm -r tmp
+rm logs/sub-clbpci18_*.log 
 
 cd $HOME_DIR
