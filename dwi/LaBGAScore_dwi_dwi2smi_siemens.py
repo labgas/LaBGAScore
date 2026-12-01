@@ -4,9 +4,11 @@ import subprocess
 import os
 import tempfile
 import numpy as np
-import scipy.io  # import before matlab.engine: MATLAB R2021a ships an older libstdc++ (EJ 2026-12-01)
+import scipy.io  # For matlab.engine EJ 2026-11-30
 import matlab.engine
 import argparse
+import sys # for sys.path.insert of localizing mrtrix_io folder (EJ 2026-11-30)
+sys.path.insert(0, '/data/master_github_repos/mrtrix_io')  # directory of mrtrix_io folder (EJ 2026-11-30)
 
 from mrtrix_io.io import load_mrtrix, save_mrtrix
 from mrtrix_io.io.image import Image
