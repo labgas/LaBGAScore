@@ -426,9 +426,9 @@ fixed templates, `sourcedata`/`BIDS`/`derivatives` reduced to a few subjects):
 
 **Test inputs must be copies.** These runs first linked the T1w files to the
 studies' annex objects. Osprey gzips the T1w back in place, wrote through the
-link, and changed six annex objects in `proj_cfs` and `proj_moodbugs_wp2`, which
-have to be restored from GIN. Build a test project with `cp -L`, never with links
-into a study.
+link, and changed six annex objects in `proj_cfs` and `proj_moodbugs_wp2`. Only the
+compression bytes changed, not the images; the objects were restored from GIN on
+2026-12-01. Build a test project with `cp -L`, never with links into a study.
 
 ### Remaining
 
