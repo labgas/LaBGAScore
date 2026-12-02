@@ -395,7 +395,6 @@ MATLAB port) but do not call it.
   training-fold features at all — and is ready for a caller that wants it.
 - `LaBGAScore_dep_map.m` walks `.m` files only, so `sas_macros/` is covered by
   no dependency tooling and appears in no generated documentation.
-- The SAS macros' own README records that they have **not yet been executed
-  against a real model**: their arithmetic was verified independently and their
-  syntax checked by reading, no more. Remove that caveat there once someone has
-  run them.
+- The SAS macros' own README records which options have been exercised in SAS:
+  the default `FROM_F` path of `%mixed_effectsize` has, against real models; the
+  options still unexercised are listed there.

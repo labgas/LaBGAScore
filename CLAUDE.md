@@ -372,4 +372,4 @@ and there are 33 such files (CanlabCore 10, CanlabPrivate 21, canlab_single_tria
 CANlab_help_examples 1). `clean/LaBGAScore_dep_map.m` records those as `unparseable` and
 carries on.
 
-It walks `.m` files only, so `stats_tools/sas_macros/` is covered by nothing. Those macros have also not yet been executed against a real model in SAS — their arithmetic was verified independently and their syntax checked by reading, no more. That caveat is stated at the top of their README and should be removed there once someone has run them.
+It walks `.m` files only, so `stats_tools/sas_macros/` is covered by nothing. The default `eta2_method=FROM_F` path of `%mixed_effectsize` has been run against real `PROC MIXED` models (e.g. the DISCOVERIE paper-1 mixed models) and agrees with the independently verified arithmetic; the options and `es_identify.sas` that are still unexercised are listed at the top of their README.
