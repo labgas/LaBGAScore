@@ -65,8 +65,10 @@ echo "Finished SMI processing of DWI data for subject $subject_id"
 
 cd $PREPROC_DIR
 mv dwi.nii.gz "${subject_id}_desc-preproc_dwi.nii.gz"                                       # BIDS-convert preprocessed NIfTIs (EJ 2026-12-01)
-mv tmp/gbtable.txt "${subject_id}_desc-preproc_gbtable.txt"                                 # Move gradient table .txt file to main preprocessing folder (EJ 2026-12-01)                              
-mv preprocessing/dwimotioncorrect-tmp*/motion.txt "${subject_id}_desc-preproc_motion.txt"   # Move motion .txt file to main preprocessing folder (EJ 2026-12-01)
+mv bzero.nii.gz "${subject_id}_desc-preproc_bzero.nii.gz"                                   # BIDS-convert bzero NIfTIs (EJ 2026-12-01)
+mv mask.mif "${subject_id}_desc-preproc_mask.mif"                                           # BIDS-convert mask (EJ 2026-12-01)
+mv tmp/gbtable.txt "${subject_id}_desc-preproc_gbtable.txt"                                 # Move and BIDS-convert gradient table .txt file to main preprocessing folder (EJ 2026-12-01)                              
+mv preprocessing/dwimotioncorrect-tmp*/motion.txt "${subject_id}_desc-preproc_motion.txt"   # Move and BIDS-convert motion .txt file to main preprocessing folder (EJ 2026-12-01)
 mv preprocessing/dwi_raw.nii.gz "$BIDS_DIR/${subject_id}_dwi.nii.gz"                        # Move and BIDS-convert concatenated raw diffusion NIfTIs (EJ 2026-12-01)
 
 # Remove redundant preprocessing output and subject log (EJ 2026-12-01)
@@ -74,6 +76,7 @@ rm dwi.mif
 rm -r preprocessing
 rm -r raw
 rm -r tmp
+cd ..
 rm logs/sub-clbpci18_*.log 
 
 cd $HOME_DIR
