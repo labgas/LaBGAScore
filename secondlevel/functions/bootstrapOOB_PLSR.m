@@ -1,7 +1,12 @@
-function Q2 = bootstrapOOB_PLSR(X, Y, C, opts)
+function [Q2, idxBoot] = bootstrapOOB_PLSR(X, Y, C, opts)
 % bootstrapOOB_PLSR  Out-of-bag bootstrap Q2 for one resample.
 %
 %   Q2 = bootstrapOOB_PLSR(X, Y, C, opts)
+%   [Q2, idxBoot] = bootstrapOOB_PLSR(X, Y, C, opts)
+%
+%   idxBoot is the in-bag draw ([] if the replicate was skipped before
+%   drawing). The pipeline hands it to globalBootstrapOOB so the global-signal
+%   baseline is scored on the same resample (paired model - global difference).
 %
 %   Draws one bootstrap sample of subjects WITH replacement, trains on it, and
 %   evaluates on the out-of-bag subjects. Repeated by the caller nBoot times to
@@ -62,6 +67,12 @@ if ~isempty(C)
 end
 
 [Xtrain, Xtest] = foldPreprocess(Xtrain, Xtest, Ctrain, Ctest, opts.scale);
+
+% Y is residualized on the in-bag covariates when opts.residualizeY is true,
+% as in the pipeline's nested CV, so the bootstrap CI is for the same
+% (partial) Q2 as results.Q2. Before 2026-12-02 this was ignored.
+doY = isfield(opts,'residualizeY') && ~isempty(opts.residualizeY) && opts.residualizeY;
+[ytrain, ytest] = residualizeY(ytrain, ytest, Ctrain, Ctest, doY);
 
 % cap LV
 maxLV = capLV(opts.maxLV, Xtrain);

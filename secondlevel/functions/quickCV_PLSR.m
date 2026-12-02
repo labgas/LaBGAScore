@@ -49,6 +49,13 @@ if ~isempty(C) && size(C,1) ~= n
         'C has %d rows but Y has %d. Slice covariates with the same index as X.', size(C,1), n);
 end
 
+% Y is residualized on the covariates train-only in every fold when
+% opts.residualizeY is true, exactly as in the pipeline's nested CV, so the
+% matched observed statistic, the permutation null and the learning curve
+% estimate the same (partial) Q2 as results.Q2. Before 2026-12-02 this
+% function ignored opts.residualizeY.
+doY = isfield(opts,'residualizeY') && ~isempty(opts.residualizeY) && opts.residualizeY;
+
 cv = cvpartition(n,'KFold',K);
 q2 = nan(K,1);
 
@@ -68,6 +75,8 @@ for k = 1:K
     if ~isempty(C), Ctr = C(tr,:); Cte = C(te,:); end
 
     [Xtr, Xte] = foldPreprocess(X(tr,:), X(te,:), Ctr, Cte, opts.scale);
+    ytr_raw = ytr;
+    [ytr, yte] = residualizeY(ytr_raw, yte, Ctr, Cte, doY);
 
     maxLV = capLV(opts.maxLV, Xtr);
     if maxLV < 1
@@ -90,14 +99,15 @@ for k = 1:K
         for f = 1:innerK
             t2 = training(cvIn,f);
             v2 = test(cvIn,f);
-            y2 = ytr(t2);
-            yv = ytr(v2);
+            y2 = ytr_raw(t2);
+            yv = ytr_raw(v2);
             if numel(y2) < 3 || numel(yv) < 2
                 continue
             end
             C2 = []; Cv = [];
             if ~isempty(Ctr), C2 = Ctr(t2,:); Cv = Ctr(v2,:); end
             [X2, Xv] = foldPreprocess(Xtr_raw(t2,:), Xtr_raw(v2,:), C2, Cv, opts.scale);
+            [y2, yv] = residualizeY(y2, yv, C2, Cv, doY);
             if capLV(lv, X2) < lv
                 continue
             end

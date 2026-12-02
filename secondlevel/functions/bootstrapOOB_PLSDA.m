@@ -1,7 +1,12 @@
-function AUC = bootstrapOOB_PLSDA(X, Y, C, opts)
+function [AUC, idxBoot] = bootstrapOOB_PLSDA(X, Y, C, opts)
 % bootstrapOOB_PLSDA  Out-of-bag bootstrap AUC for one resample.
 %
 %   AUC = bootstrapOOB_PLSDA(X, Y, C, opts)
+%   [AUC, idxBoot] = bootstrapOOB_PLSDA(X, Y, C, opts)
+%
+%   idxBoot is the in-bag draw ([] if the replicate was skipped before
+%   drawing). The pipeline hands it to globalBootstrapOOB so the global-signal
+%   baseline is scored on the same resample (paired model - global difference).
 %
 %   Draws one bootstrap sample of subjects WITH replacement, trains on it, and
 %   evaluates on the out-of-bag subjects. Repeated by the caller nBoot times to
@@ -28,6 +33,7 @@ function AUC = bootstrapOOB_PLSDA(X, Y, C, opts)
 %   See also plsregress, foldPreprocess, residualizeFold.
 
 n = length(Y);
+idxBoot = [];
 
 if numel(unique(Y)) < 2
     AUC = NaN;

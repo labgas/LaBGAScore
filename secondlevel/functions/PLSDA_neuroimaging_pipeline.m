@@ -55,8 +55,13 @@ function results = PLSDA_neuroimaging_pipeline(X,Y,opts)
 %                             'zscore' | 'center' | 'none'
 %                             - 'zscore' is recommended for most neuroimaging matrices
 %                               (different ROIs/edges/metrics have different scales).
-%          opts.globalFun     (default 'mean') global baseline feature:
-%                             'mean' | 'median' | function handle @(X)->[n x 1]
+%          opts.globalFun     (default 'mean') global baseline feature, see
+%                             computeGlobalFeature:
+%                             'mean' | 'median' | 'weighted' | function handle @(X)->[n x 1]
+%                             Any other name is an error.
+%          opts.globalWeights (default []) [p x 1] non-negative weights for
+%                             globalFun = 'weighted', e.g. voxel counts per
+%                             parcel/ROI for a volume-weighted global value.
 %                             Used for results.AUC_global and the *_global_cv fields.
 %
 %        Covariate control (fold-wise nuisance regression):
@@ -118,6 +123,21 @@ function results = PLSDA_neuroimaging_pipeline(X,Y,opts)
 %     results.AUC_PR_global     scalar   precision-recall AUC of logistic model on a global summary feature
 %                                   (mean/median across features, or custom
 %                                   opts.globalFun)
+%
+%   Global baseline inference (computed in the bootstrap and in the last
+%   section; same opts.nPerm, opts.nBoot and opts.seed as the model):
+%     results.allpermAUC_global      [nPerm x 1] null of AUC_global_cv: globalBaselineCV
+%                                    on permuted labels (same estimator as observed)
+%     results.permutation_p_global   scalar (sum(perm >= AUC_global_cv) + 1) / (nValid + 1)
+%     results.allpermAUC_PR_global   [nPerm x 1], results.permutation_p_PR_global: same, PR-AUC
+%     results.allbootAUC_global      [nBoot x 1] out-of-bag AUC of the global model on the
+%                                    SAME resamples as results.allbootAUC
+%     results.AUC_global_CI          [1 x 2] percentile CI (2.5, 97.5)
+%     results.deltaAUC               scalar AUC - AUC_global_cv (both repeated outer CV)
+%     results.allbootDeltaAUC        [nBoot x 1] paired per-resample model - global AUC
+%     results.deltaAUC_CI            [1 x 2] percentile CI of the paired difference: does
+%                                    the multivariate pattern add to the global signal?
+%     results.deltaAUC_propLE0       scalar proportion of resamples with model <= global
 %
 %   Final model on all data (interpretation only; NOT for performance):
 %     results.finalLV        scalar median selected LV across all runs (then capped valid)
@@ -221,12 +241,13 @@ if ~isfield(opts,'learningSteps'); opts.learningSteps = 6; end
 
 % Generic additions (kept minimal)
 if ~isfield(opts,'scale'); opts.scale = 'zscore'; end  % 'zscore'|'center'|'none'
-if ~isfield(opts,'globalFun'); opts.globalFun = 'mean'; end % 'mean'|'median' (or function handle)
+if ~isfield(opts,'globalFun'); opts.globalFun = 'mean'; end % 'mean'|'median'|'weighted'|function handle
+if ~isfield(opts,'globalWeights'); opts.globalWeights = []; end % for globalFun = 'weighted'
 if ~isfield(opts,'seed'); opts.seed = 1; end                % see setParforStream
 
 warnUnknownOptions(opts, { ...
     'outerK','innerK','nRepeats','maxLV','nPerm','nBoot','learningSteps', ...
-    'scale','globalFun','seed','covariates','covariateNames'}, ...
+    'scale','globalFun','globalWeights','seed','covariates','covariateNames'}, ...
     'PLSDA_neuroimaging_pipeline');
 
 rng(opts.seed,'twister')
@@ -426,16 +447,7 @@ fprintf('Nested CV AUC = %.3f\n',results.AUC)
 % 3. Global signal model (generic)
 %% -------------------------------------------------
 
-if isa(opts.globalFun,'function_handle')
-    globalFeature = opts.globalFun(X);
-else
-    switch lower(opts.globalFun)
-        case 'median'
-            globalFeature = median(X,2);
-        otherwise
-            globalFeature = mean(X,2); % default (matches your TSPO script)
-    end
-end
+globalFeature = computeGlobalFeature(X, opts);
 
 mdl = fitglm(globalFeature,yNum,'Distribution','binomial');
 scores = predict(mdl,globalFeature);
@@ -561,15 +573,30 @@ title('Permutation PR AUC distribution')
 %% -------------------------------------------------
 
 bootAUC = nan(opts.nBoot,1);
+bootAUC_global = nan(opts.nBoot,1);
 
+% The global-signal baseline is scored on the same resample as the model
+% (globalBootstrapOOB draws no random numbers, so the model's own bootstrap
+% results are unchanged), giving a paired model - global distribution.
 parfor b = 1:opts.nBoot
     setParforStream(opts.seed, 3e6, b);
-    bootAUC(b) = bootstrapOOB_PLSDA(X, yNum, Cov, opts);
+    [bootAUC(b), idxB] = bootstrapOOB_PLSDA(X, yNum, Cov, opts);
+    bootAUC_global(b) = globalBootstrapOOB(globalFeature, yNum, Cov, idxB, 'classify');
 end
 
 results.allbootAUC = bootAUC;
 results.bootAUC = mean(bootAUC,'omitnan');
 results.AUC_CI = prctile(bootAUC(~isnan(bootAUC)), [2.5 97.5]);
+
+results.allbootAUC_global = bootAUC_global;
+results.AUC_global_CI = prctile(bootAUC_global(~isnan(bootAUC_global)), [2.5 97.5]);
+
+bootDelta = bootAUC - bootAUC_global;
+okDelta = ~isnan(bootDelta);
+results.deltaAUC = results.AUC - results.AUC_global_cv;
+results.allbootDeltaAUC = bootDelta;
+results.deltaAUC_CI = prctile(bootDelta(okDelta), [2.5 97.5]);
+results.deltaAUC_propLE0 = mean(bootDelta(okDelta) <= 0);
 
 figure
 histogram(bootAUC(~isnan(bootAUC)))
@@ -635,7 +662,24 @@ signStability = mean(sign(results.meanFeatureWeight) == sign(betaFlat),2,'omitna
 results.signStability = signStability;
 
 %% -------------------------------------------------
-% Provenance
+% 11. Global-signal baseline: permutation test
+%% -------------------------------------------------
+
+% The observed statistic is results.AUC_global_cv itself: the global baseline
+% has no inner tuning loop, so its null is the same estimator on permuted
+% labels and no quickCV surrogate is needed. Substreams 5e6+, so no earlier
+% result changes. See globalBaselineInference.
+gperm = globalBaselineInference(X, yNum, Cov, opts, 'classify');
+
+results.allpermAUC_global    = gperm.allpermAUC;
+results.permutation_p_global = (sum(gperm.allpermAUC >= results.AUC_global_cv) + 1) / ...
+    (sum(~isnan(gperm.allpermAUC)) + 1);
+results.allpermAUC_PR_global    = gperm.allpermAUC_PR;
+results.permutation_p_PR_global = (sum(gperm.allpermAUC_PR >= results.AUC_PR_global_cv) + 1) / ...
+    (sum(~isnan(gperm.allpermAUC_PR)) + 1);
+
+%% -------------------------------------------------
+% 12. Provenance
 %% -------------------------------------------------
 
 covInfo.residualizeY = false;   % never applicable: Y is binary here

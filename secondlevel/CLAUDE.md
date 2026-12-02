@@ -254,6 +254,9 @@ every caller:
 | `bootstrapOOB_{PLSR,PLSDA,ENet}` | one out-of-bag bootstrap replicate |
 | `selectENetHyperparams` / `enetLambdaGrid` | fold-averaged ENet tuning on one shared lambda path |
 | `globalBaselineCV` | cross-validated companion to the in-sample global baseline |
+| `computeGlobalFeature` | the global feature (`mean`/`median`/`weighted`/handle); errors on an unknown name |
+| `globalBaselineInference` | permutation null of `*_global_cv` (same estimator; substreams 5e6+) |
+| `globalBootstrapOOB` | global model scored on the model's own bootstrap draw (paired model - global) |
 | `setParforStream` | per-iteration substreams so `parfor` results are reproducible |
 | `makeGroupedFolds` / `swapWithinSubjectLabels` / `quickGroupedCV` | paired-design subject blocking |
 

@@ -258,7 +258,8 @@ Generic additions:
   Parameter    Default      Notes
   ------------ ------------ --------------------------------------------
   scale        'zscore'     scaling mode inside every fold: 'zscore' \| 'center' \| 'none'
-  globalFun    'mean'       global baseline feature: 'mean' \| 'median' \| function handle
+  globalFun    'mean'       global baseline feature: 'mean' \| 'median' \| 'weighted' \| function handle; any other name is an error
+  globalWeights []          [p x 1] non-negative weights for globalFun = 'weighted' (e.g. voxel counts)
 
 ------------------------------------------------------------------------
 
@@ -358,10 +359,50 @@ all subjects and predicts those same subjects, so they are not comparable to the
 cross-validated `results.AUC`. Cross-validated counterparts are now reported
 alongside them, run through the same repeated outer CV:
 
-results.AUC_global_cvresults.AUC_PR_global_cv
+results.AUC_global_cv\
+results.AUC_PR_global_cv
 
 The in-sample fields are unchanged and retained for continuity. **Compare the
 `_cv` fields against the model**, not the in-sample ones.
+
+## Choosing the global feature
+
+`opts.globalFun`, computed by `computeGlobalFeature`:
+
+| value | global feature |
+|---|---|
+| `'mean'` (default) | unweighted mean across the p features: every feature counts equally, whatever its size |
+| `'median'` | median across the features |
+| `'weighted'` | `X*w/sum(w)` with `w = opts.globalWeights` ([p x 1], non-negative), e.g. the voxel count of each parcel/ROI for a volume-weighted whole-brain value |
+| function handle | `@(X) -> [n x 1]`, for anything else |
+
+Any other value is an error. Until 2026-12-02 an unrecognised name (a typo such
+as `'medain'`) silently fell back to the mean.
+
+## Testing the global signal, and whether the pattern adds to it
+
+Two questions, in this order: is there a global effect at all, and does the
+multivariate pattern add to it?
+
+1. **Global permutation p.** `results.permutation_p_global` compares
+   `AUC_global_cv` with `globalBaselineCV` rerun on `opts.nPerm` permutations
+   (`results.allpermAUC_global`), and likewise `results.permutation_p_PR_global` for the PR-AUC. The
+   global model has no inner tuning loop, so, unlike the model's own
+   permutation test, the observed value and the null come from the same
+   estimator and no quickCV surrogate is involved. Covariates are handled as in the model: they are regressed out of the global feature inside every training fold, and labels are permuted freely (the Kennedy scheme).
+2. **Global bootstrap CI.** `results.AUC_global_CI`, from
+   `results.allbootAUC_global`: the global model scored out-of-bag on the
+   **same** `opts.nBoot` resamples as the model.
+3. **Model minus global.** Because both are scored on the same resamples,
+   `results.allbootDeltaAUC` is a paired distribution. `results.deltaAUC_CI` is its
+   percentile CI, `results.deltaAUC_propLE0` the proportion of resamples in which
+   the model does not beat the global baseline, and `results.deltaAUC` =
+   `AUC - AUC_global_cv` the point estimate.
+
+The permutations use their own random-number substreams (`setParforStream`
+offset 5e6) and the bootstrap reuses the model's own draws, so adding these
+fields changed no existing result: verified field by field, bit-identical, on
+all three pipelines (2026-12-02).
 
 
 ------------------------------------------------------------------------

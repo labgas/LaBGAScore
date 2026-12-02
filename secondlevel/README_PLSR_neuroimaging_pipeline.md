@@ -223,6 +223,16 @@ The two are not comparable. Which was used is recorded in
 `results.covariateInfo.residualizeY`. Not offered for the classification
 pipelines, where Y must stay binary.
 
+The setting reaches every place a Q² is estimated: the nested CV, the
+matched observed statistic and permutation null (`quickCV_PLSR`), the
+bootstrap (`bootstrapOOB_PLSR`), the learning curve, and the global baseline.
+**Before 2026-12-02 only the nested CV and the final model honoured it**:
+`quickCV_PLSR` and `bootstrapOOB_PLSR` always used raw Y, so with `true` the
+permutation p-value, `Q2_CI` and the learning curve described the raw-Y Q²
+while `results.Q2` was the partial one. Runs with `true` from before that date
+should be rerun; runs with the default `false` are unaffected (verified
+bit-identical). No LaBGAS study had used `true` at that point.
+
 ---
 
 # Hyperparameters
@@ -369,6 +379,50 @@ results.Q2_global_cv
 
 The in-sample fields are unchanged and retained for continuity. **Compare the
 `_cv` fields against the model**, not the in-sample ones.
+
+## Choosing the global feature
+
+`opts.globalFun`, computed by `computeGlobalFeature`:
+
+| value | global feature |
+|---|---|
+| `'mean'` (default) | unweighted mean across the p features: every feature counts equally, whatever its size |
+| `'median'` | median across the features |
+| `'weighted'` | `X*w/sum(w)` with `w = opts.globalWeights` ([p x 1], non-negative), e.g. the voxel count of each parcel/ROI for a volume-weighted whole-brain value |
+| function handle | `@(X) -> [n x 1]`, for anything else |
+
+Any other value is an error. Until 2026-12-02 an unrecognised name (a typo such
+as `'medain'`) silently fell back to the mean.
+
+## Testing the global signal, and whether the pattern adds to it
+
+Two questions, in this order: is there a global effect at all, and does the
+multivariate pattern add to it?
+
+1. **Global permutation p.** `results.permutation_p_global` compares
+   `Q2_global_cv` with `globalBaselineCV` rerun on `opts.nPerm` permutations
+   (`results.allpermQ2_global`). The
+   global model has no inner tuning loop, so, unlike the model's own
+   permutation test, the observed value and the null come from the same
+   estimator and no quickCV surrogate is involved. Covariates are handled as in the model's own test: Freedman-Lane permutation of Y, with covariates regressed out of the global feature inside every training fold.
+2. **Global bootstrap CI.** `results.Q2_global_CI`, from
+   `results.allbootQ2_global`: the global model scored out-of-bag on the
+   **same** `opts.nBoot` resamples as the model.
+3. **Model minus global.** Because both are scored on the same resamples,
+   `results.allbootDeltaQ2` is a paired distribution. `results.deltaQ2_CI` is its
+   percentile CI, `results.deltaQ2_propLE0` the proportion of resamples in which
+   the model does not beat the global baseline, and `results.deltaQ2` =
+   `Q2 - Q2_global_cv` the point estimate.
+
+With `opts.residualizeY = true` the global baseline residualizes Y in every
+fold too, so `Q2_global_cv`, its permutation null and its bootstrap are partial
+Q², comparable with `results.Q2`. The in-sample `results.Q2_global` keeps its
+original raw-Y definition.
+
+The permutations use their own random-number substreams (`setParforStream`
+offset 5e6) and the bootstrap reuses the model's own draws, so adding these
+fields changed no existing result: verified field by field, bit-identical, on
+all three pipelines (2026-12-02).
 
 ---
 

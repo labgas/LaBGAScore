@@ -65,8 +65,9 @@ mixing them up is the easiest mistake here:
 Four pipelines — `PLSR_neuroimaging_pipeline`, `PLSDA_neuroimaging_pipeline`,
 `PLSDA_paired_neuroimaging_pipeline`, `ENet_neuroimaging_pipeline` — three
 matching `plot_*_diagnostics_neuroimaging` plotters, and the shared machinery
-they sit on: cross-validation (`quickCV_*`, `quickGroupedCV`, `makeGroupedFolds`,
-`globalBaselineCV`), out-of-bag bootstrap (`bootstrapOOB_*`), in-fold
+they sit on: cross-validation (`quickCV_*`, `quickGroupedCV`, `makeGroupedFolds`), the
+global-signal baseline (`computeGlobalFeature`, `globalBaselineCV`,
+`globalBaselineInference`, `globalBootstrapOOB`), out-of-bag bootstrap (`bootstrapOOB_*`), in-fold
 preprocessing (`foldPreprocess`, `applyScaling`, `residualizeFold`,
 `residualizeY`), hyperparameter selection (`selectENetHyperparams`,
 `enetLambdaGrid`, `capLV`), and input validation (`validateCovariates`,

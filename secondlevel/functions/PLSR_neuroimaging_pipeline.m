@@ -51,8 +51,13 @@ function results = PLSR_neuroimaging_pipeline(X,Y,opts)
 %                             'zscore' | 'center' | 'none'
 %                             - 'zscore' is recommended for most neuroimaging matrices
 %                               (different ROIs/edges/metrics have different scales).
-%          opts.globalFun     (default 'mean') global baseline feature:
-%                             'mean' | 'median' | function handle @(X)->[n x 1]
+%          opts.globalFun     (default 'mean') global baseline feature, see
+%                             computeGlobalFeature:
+%                             'mean' | 'median' | 'weighted' | function handle @(X)->[n x 1]
+%                             Any other name is an error.
+%          opts.globalWeights (default []) [p x 1] non-negative weights for
+%                             globalFun = 'weighted', e.g. voxel counts per
+%                             parcel/ROI for a volume-weighted global value.
 %                             Used for results.Q2_global and results.Q2_global_cv.
 %
 %        Covariate control (fold-wise nuisance regression):
@@ -123,6 +128,23 @@ function results = PLSR_neuroimaging_pipeline(X,Y,opts)
 %                        to compare against results.Q2.
 %     results.MSE_global scalar   MSE of global summary feature model
 %     results.Corr_global scalar  Pearson correlation for global summary feature model
+%
+%   Global baseline inference (computed in the bootstrap and in the last
+%   section; same opts.nPerm, opts.nBoot and opts.seed as the model):
+%     results.allpermQ2_global      [nPerm x 1] null of Q2_global_cv: globalBaselineCV on
+%                                   Freedman-Lane permuted Y (same estimator as observed)
+%     results.permutation_p_global  scalar (sum(perm >= Q2_global_cv) + 1) / (nValid + 1)
+%     results.allbootQ2_global      [nBoot x 1] out-of-bag Q2 of the global model on the
+%                                   SAME resamples as results.allbootQ2
+%     results.Q2_global_CI          [1 x 2] percentile CI (2.5, 97.5)
+%     results.deltaQ2               scalar Q2 - Q2_global_cv (both repeated outer CV)
+%     results.allbootDeltaQ2        [nBoot x 1] paired per-resample model - global Q2
+%     results.deltaQ2_CI            [1 x 2] percentile CI of the paired difference
+%     results.deltaQ2_propLE0       scalar proportion of resamples with model <= global
+%     With opts.residualizeY = true every cross-validated, permutation and
+%     bootstrap Q2 here - model and global - is the partial Q2 (Y residualized
+%     on the covariates train-only). The in-sample results.Q2_global keeps
+%     its original raw-Y definition.
 %
 %   Final model on all data (interpretation only; NOT for performance):
 %     results.finalLV        scalar median selected LV across all runs (then capped valid)
@@ -226,13 +248,14 @@ if ~isfield(opts,'learningSteps'); opts.learningSteps = 6; end
 
 % Generic additions (kept minimal)
 if ~isfield(opts,'scale'); opts.scale = 'zscore'; end  % 'zscore'|'center'|'none'
-if ~isfield(opts,'globalFun'); opts.globalFun = 'mean'; end % 'mean'|'median' (or function handle)
+if ~isfield(opts,'globalFun'); opts.globalFun = 'mean'; end % 'mean'|'median'|'weighted'|function handle
+if ~isfield(opts,'globalWeights'); opts.globalWeights = []; end % for globalFun = 'weighted'
 if ~isfield(opts,'residualizeY'); opts.residualizeY = false; end % see residualizeY
 if ~isfield(opts,'seed'); opts.seed = 1; end                     % see setParforStream
 
 warnUnknownOptions(opts, { ...
     'outerK','innerK','nRepeats','maxLV','nPerm','nBoot','learningSteps', ...
-    'scale','globalFun','residualizeY','seed','covariates','covariateNames'}, ...
+    'scale','globalFun','globalWeights','residualizeY','seed','covariates','covariateNames'}, ...
     'PLSR_neuroimaging_pipeline');
 
 rng(opts.seed,'twister')
@@ -458,16 +481,7 @@ fprintf('Nested CV Q2 = %.3f\n',results.Q2)
 % 3. Global signal model (generic)
 %% -------------------------------------------------
 
-if isa(opts.globalFun,'function_handle')
-    globalFeature = opts.globalFun(X);
-else
-    switch lower(opts.globalFun)
-        case 'median'
-            globalFeature = median(X,2);
-        otherwise
-            globalFeature = mean(X,2); % default
-    end
-end
+globalFeature = computeGlobalFeature(X, opts);
 
 mdl = fitlm(globalFeature,Y);
 yhatGlobal = predict(mdl,globalFeature);
@@ -597,15 +611,30 @@ title('Permutation Q2 distribution')
 %% -------------------------------------------------
 
 bootQ2 = nan(opts.nBoot,1);
+bootQ2_global = nan(opts.nBoot,1);
 
+% The global-signal baseline is scored on the same resample as the model
+% (globalBootstrapOOB draws no random numbers, so the model's own bootstrap
+% results are unchanged), giving a paired model - global distribution.
 parfor b = 1:opts.nBoot
     setParforStream(opts.seed, 3e6, b);
-    bootQ2(b) = bootstrapOOB_PLSR(X, Y, Cov, opts);
+    [bootQ2(b), idxB] = bootstrapOOB_PLSR(X, Y, Cov, opts);
+    bootQ2_global(b) = globalBootstrapOOB(globalFeature, Y, Cov, idxB, 'regress', opts.residualizeY);
 end
 
 results.allbootQ2 = bootQ2;
 results.bootQ2 = mean(bootQ2,'omitnan');
 results.Q2_CI = prctile(bootQ2(~isnan(bootQ2)), [2.5 97.5]);
+
+results.allbootQ2_global = bootQ2_global;
+results.Q2_global_CI = prctile(bootQ2_global(~isnan(bootQ2_global)), [2.5 97.5]);
+
+bootDelta = bootQ2 - bootQ2_global;
+okDelta = ~isnan(bootDelta);
+results.deltaQ2 = results.Q2 - results.Q2_global_cv;
+results.allbootDeltaQ2 = bootDelta;
+results.deltaQ2_CI = prctile(bootDelta(okDelta), [2.5 97.5]);
+results.deltaQ2_propLE0 = mean(bootDelta(okDelta) <= 0);
 
 figure
 histogram(bootQ2(~isnan(bootQ2)))
@@ -657,7 +686,21 @@ signStability = mean(sign(results.meanFeatureWeight) == sign(betaFlat),2,'omitna
 results.signStability = signStability;
 
 %% -------------------------------------------------
-% 11. Provenance
+% 11. Global-signal baseline: permutation test
+%% -------------------------------------------------
+
+% The observed statistic is results.Q2_global_cv itself: the global baseline
+% has no inner tuning loop, so its null is the same estimator on
+% Freedman-Lane permuted Y and no quickCV surrogate is needed. Substreams
+% 5e6+, so no earlier result changes. See globalBaselineInference.
+gperm = globalBaselineInference(X, Y, Cov, opts, 'regress');
+
+results.allpermQ2_global     = gperm.allpermQ2;
+results.permutation_p_global = (sum(gperm.allpermQ2 >= results.Q2_global_cv) + 1) / ...
+    (sum(~isnan(gperm.allpermQ2)) + 1);
+
+%% -------------------------------------------------
+% 12. Provenance
 %% -------------------------------------------------
 
 covInfo.residualizeY = opts.residualizeY;

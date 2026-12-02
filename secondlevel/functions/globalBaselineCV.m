@@ -18,7 +18,10 @@ function out = globalBaselineCV(X, Y, C, opts, kind)
 %     X     [n x p]  features
 %     Y     [n x 1]  outcome (continuous for 'regress', binary 0/1 otherwise)
 %     C     [n x c]  covariates, or []
-%     opts  struct; reads .outerK, .nRepeats, .globalFun
+%     opts  struct; reads .outerK, .nRepeats, .globalFun, .globalWeights and,
+%           for 'regress', .residualizeY (Y residualized on C train-only in
+%           every fold, as in PLSR_neuroimaging_pipeline; ignored before
+%           2026-12-02)
 %     kind  'regress' | 'classify'
 %
 %   Output (struct)
@@ -31,23 +34,15 @@ function out = globalBaselineCV(X, Y, C, opts, kind)
 %   subject's own row. Covariates are still regressed out of that feature per
 %   fold, train-only, so the baseline is controlled the same way the model is.
 %
-%   See also foldPreprocess, residualizeFold, PLSR_neuroimaging_pipeline.
+%   See also computeGlobalFeature, globalBaselineInference, globalBootstrapOOB,
+%   foldPreprocess, residualizeFold, PLSR_neuroimaging_pipeline.
 
 n = size(X,1);
 
-if isa(opts.globalFun,'function_handle')
-    gf = opts.globalFun(X);
-else
-    switch lower(opts.globalFun)
-        case 'median'
-            gf = median(X,2);
-        otherwise
-            gf = mean(X,2);
-    end
-end
-gf = gf(:);
+gf = computeGlobalFeature(X, opts);
 
 isClass = strcmpi(kind,'classify');
+doY = ~isClass && isfield(opts,'residualizeY') && ~isempty(opts.residualizeY) && opts.residualizeY;
 
 vals   = nan(opts.nRepeats, opts.outerK);
 valsPR = nan(opts.nRepeats, opts.outerK);
@@ -83,6 +78,10 @@ for r = 1:opts.nRepeats
         if ~isempty(C), Ctr = C(tr,:); Cte = C(te,:); end
 
         [gtr, gte] = residualizeFold(gf(tr), gf(te), Ctr, Cte);
+        if ~isClass
+            % partial Q2 when opts.residualizeY is true, as in the PLSR model
+            [ytr, yte] = residualizeY(ytr, yte, Ctr, Cte, doY);
+        end
 
         if std(gtr) == 0
             continue
