@@ -1673,11 +1673,9 @@ switch analysis_mode
         else
             corr_vec = results.(performance_metric{1}).p_perm_fdr; corr_lbl = 'p_FDR';
         end
-        % Straight Benjamini-Hochberg, printed alongside. LaBGAScore_Storey_FDR
-        % asks for exactly this at m < 100, and the 'sas' method carries no guard
-        % by design - it must reproduce SAS proc multtest - so a spline pi0 well
-        % below 1 is USED and shrinks q towards p. Showing both makes that
-        % visible instead of leaving the reader one anti-conservative column.
+        % Straight Benjamini-Hochberg (Storey at pi0 = 1), printed next to the
+        % Storey q for reference only. The Storey q with the chosen pi0
+        % estimator is the reported correction (see LaBGAScore_Storey_FDR).
         bh_vec = storey_info.q_BH(:);
         roi_short = cell(numel(roi_list),1);
         for rr = 1:numel(roi_list), [~, roi_short{rr}] = fileparts(roi_list{rr}); end

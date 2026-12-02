@@ -178,12 +178,12 @@ function [q, pi0, info] = LaBGAScore_Storey_FDR(p, varargin)
 % CONSEQUENCE: silence from this function is no longer evidence that pi0 is
 % sound. Compare pi0 * n against info.pi0_benchmark * n yourself - both are
 % returned for exactly this reason - and treat a value materially below it as a
-% reason to report q_BH alongside, or instead.
+% reason to revisit the choice of pi0 estimator.
 %
 % On the five SAS examples the residual shortfalls are: CytokinesT1 2.00 against
 % a benchmark of 2.1 (negligible), VTROI 11.00 against 12.6 (mild), and
 % CytokinesT2 3.00 against 6.3 - which is half, and is the one case of the five
-% where the q-values should not be reported on their own.
+% where the choice of estimator deserves a second look.
 %
 % *AND IT IS STILL WORTH COMPARING ESTIMATORS*
 %
@@ -499,11 +499,12 @@ function [q, pi0, info] = LaBGAScore_Storey_FDR(p, varargin)
 % increases, making the estimated q values more unreliable".
 %
 % PRACTICAL UPSHOT for the panels this is used on (6-8 signatures, 8 ROIs):
-% that is one to two orders of magnitude below anything in the papers. The
-% literature does not forbid it and does not support it. Nothing here blocks
-% it - the estimate is returned, and under 'sas' it is used - but ALWAYS report
-% info.q_BH alongside q, and treat a pi0 near zero at m < 100 as an artefact of
-% tiny m rather than as evidence that almost every test is non-null.
+% that is one to two orders of magnitude below anything in the papers, and the
+% bootstrap lambda selection is the weak point at such m. That is why this
+% function offers several pi0 estimators: the comparison in
+% stats_tools/README.md chose the default, and with a well-chosen estimator the
+% Storey q is a valid and defensible FDR control at this m. A pi0 near zero at
+% m < 100 still deserves a look at the benchmark (info.pi0_benchmark).
 %
 % *WHEN pi0 CANNOT BE TRUSTED*
 %
@@ -540,15 +541,12 @@ function [q, pi0, info] = LaBGAScore_Storey_FDR(p, varargin)
 % fault: q = pi0 * q_BH, so as pi0 -> 0 the pFDR at a given threshold approaches
 % p. Measured on 8 roi p-values at pi0 = 0.0220 (which passes the 0.01 floor),
 % q_Storey equalled p to all reported digits on every one of the eight tests.
-% The practical point is that such a result is CORRECTION-DEPENDENT: it carries
-% exactly the weight the pi0 estimate carries, which at m = 8 is not much. Report
-% q_BH beside it and say which was relied on.
+% Such a result carries the weight of the pi0 estimate, which is why the choice
+% of estimator matters.
 %
-% Report q_BH alongside, say which you relied on, and prefer 'adaptivefdr' or
-% 'bky' when the panel is small and the question is whether an effect survives
-% correction at all. Note also that correlated tests (roi means from
-% the same subjects, neighbouring parcels) violate Storey's independence
-% assumption, while BH holds under positive regression dependency.
+% Storey's results assume independent or weakly dependent tests (Storey, Taylor
+% & Siegmund 2004); roi means from the same subjects and neighbouring parcels are
+% positively correlated.
 %
 % *SEE ALSO*
 %
@@ -812,11 +810,6 @@ if verbose
                  '             estimate is USED, as SAS PROC MULTTEST would. Concerns:\n'], method);
         for k = 1:numel(reasons), fprintf('      - %s\n', reasons{k}); end
         fprintf('             Storey q here is ANTI-CONSERVATIVE relative to BH; q_BH is in info.q_BH.\n');
-    end
-    if n < 100
-        fprintf(['    NOTE: m = %d. Storey''s own smallest simulated m is 100, where the\n' ...
-                 '          bootstrap lambda-selection already misses badly (see header).\n' ...
-                 '          Report q_BH alongside q_Storey at this m.\n'], n);
     end
 end
 

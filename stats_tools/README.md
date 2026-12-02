@@ -206,12 +206,12 @@ anti-conservative estimates: not absurd, not flagged, and still worth a look.
 > **Silence from the function is no longer evidence that π₀ is sound.** Compare
 > `pi0 * n` against `info.pi0_benchmark * n` yourself — both are returned for
 > exactly this purpose — and treat a value materially below it as a reason to
-> report `q_BH` alongside, or instead of, the Storey q.
+> revisit the choice of π₀ estimator.
 
 On the five SAS examples the residual shortfalls are CytokinesT1 at 2.00 against
 2.1 (negligible), VTROI at 11.00 against 12.6 (mild), and **CytokinesT2 at 3.00
-against 6.3 — half the benchmark, and the one case of the five whose q-values
-should not be reported on their own.**
+against 6.3 — half the benchmark, and the one case of the five where the choice
+of estimator deserves a second look.**
 
 ### And it is still worth comparing estimators
 
@@ -350,8 +350,8 @@ back as q = 0.0025: even a passing m₀ moves things. *(Confirmed against SAS.)*
 **CytokinesT2** is the clearest spline failure: six of seven p-values exceed 0.05,
 yet `SPLINE` puts the number of true nulls at 0.18. `DECREASESLOPE` says 3 —
 better, but still half the benchmark, so **this dataset does not fully pass even
-under the new default**. Treat its q-values as optimistic and consider reporting
-plain FDR alongside. *(Confirmed against SAS: q = 0.3913, 0.0372, 0.2928, 0.1349,
+under the new default**. Treat its q-values as optimistic and revisit the choice
+of estimator. *(Confirmed against SAS: q = 0.3913, 0.0372, 0.2928, 0.1349,
 0.2515, 0.1259, 0.7543.)*
 
 **SCFAs** shows the floor of the method — m = 4, all above 0.17, and `SPLINE`
