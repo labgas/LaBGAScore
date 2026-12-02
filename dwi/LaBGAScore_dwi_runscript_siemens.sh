@@ -76,7 +76,5 @@ rm dwi.mif
 rm -r preprocessing
 rm -r raw
 rm -r tmp
-cd ..
-rm logs/sub-clbpci18_*.log 
 
 cd $HOME_DIR
