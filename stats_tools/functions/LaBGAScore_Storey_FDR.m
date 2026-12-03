@@ -433,13 +433,18 @@ function [q, pi0, info] = LaBGAScore_Storey_FDR(p, varargin)
 %
 % *OPTIONAL INPUTS*
 %
-%   'method'    'sas' (default, = SAS PROC MULTTEST PFDR) | 'lambda' | 'spline' | 'bh'
+%   'method'    'decreaseslope' (default since 2026-10-01; alias 'ds') | 'sas'
+%               (= SAS PROC MULTTEST PFDR, the default until 2026-10-01) |
+%               'lambda' | 'spline' | 'bh' | 'adaptivefdr' | 'bky' |
+%               'stepdown_sidak' | 'holm'. See *METHODS AVAILABLE* above.
 %   'lambda'    grid for the lambda method. Default 0.2:0.1:0.5
 %   'nboot'     bootstrap draws for 'sas'. Default 1000 (SAS uses 10000)
 %   'verbose'   print the diagnostics. Default true
 %   'guard'     override the reliability guard: true forces it on, false forces
-%               it off. Default: off for 'sas' (SAS compatibility), on for the
-%               other methods. See THE RELIABILITY GUARD above.
+%               it off. Default: on for 'lambda' and 'spline'; off for 'sas'
+%               (SAS compatibility) and for 'decreaseslope', 'lsl', 'bky' and
+%               'adaptivefdr', which do not read the lambda curve; irrelevant
+%               where no pi0 is estimated. See THE RELIABILITY GUARD above.
 %
 % *OUTPUTS*
 %
@@ -559,7 +564,7 @@ function [q, pi0, info] = LaBGAScore_Storey_FDR(p, varargin)
 %
 % LaBGAScore_Storey_FDR.m                                              v2.0
 %
-% last modified: 2026/09/17
+% last modified: 2026/12/03
 % -------------------------------------------------------------------------
 
 % ---------------------------- parse inputs -------------------------------
