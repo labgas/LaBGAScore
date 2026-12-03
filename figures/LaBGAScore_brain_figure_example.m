@@ -18,8 +18,9 @@
 % 2. one section per layout: the CanlabCore preset montages, custom slice
 %   rows, unthresholded maps with significance outlines, multi-threshold
 %   layers, Bayes factors, accurately projected cortical surfaces, cutaways,
-%   subcortical scenes, per-region close-ups, zoom insets (magnified, or as
-%   topographies of boxes, clusters or atlas ROIs), atlases, small
+%   subcortical scenes, per-region close-ups, zoom insets (magnified, as
+%   topographies of boxes, clusters or atlas ROIs, or as raincloud plots of
+%   the per-subject values), atlases, small
 %   multiples, the two topography modes, and a multi-panel composite
 %
 % Every figure is written to outdir as png at dpi; add 'pdf' / 'svg' to
@@ -66,9 +67,11 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_brain_figure_example.m         v1.0
+% LaBGAScore_brain_figure_example.m         v1.1
 %
-% last modified: 2026/11/26
+% last modified: 2026/12/03
+%
+% v1.1: section 11e, raincloud insets
 %
 %
 %% SETTINGS
@@ -233,6 +236,28 @@ fig = LaBGAScore_brain_figure(t_fdr, 'layout', 'zoom', 'width', 'single', ...
     'zoom', {{'sagittal', 38, [-5 35 -25 15; -45 -5 -5 35], {'anterior insula', 'posterior insula'}}}, ...
     'zoom_inset', 'topography', ...
     'save', fullfile(outdir, '11d_zoom_topography_boxes'), 'dpi', dpi);
+close(fig);
+
+
+%% 11e. RAINCLOUD INSETS: WHAT THE EFFECT CONSISTS OF (DISCOVERIE paper 2, Figs 2 and 4)
+%--------------------------------------------------------------------------
+% Each strongest cluster on a slice through its peak, and for each one the
+% per-subject values in it as a raincloud: points, box plot and half violin,
+% with a dashed line at 0. With more than two insets they go above and below
+% the slices. The values are averaged over each cluster's voxels from the
+% subject images passed as 'inset_data'.
+%
+% emotionreg has one group. For a group comparison add 'groups' and
+% 'group_names', e.g. from the LaBGAS second-level results:
+%   'groups', DAT.BETWEENPERSON.group, 'group_names', {'HC', 'IBS'}   % -1, +1
+% and the rainclouds show whether "stronger activation in IBS" is stronger
+% activation, less deactivation or a crossover. Values computed elsewhere
+% (residualised, or from LaBGAScore_secondlevel_extract_direction) go in as an
+% n x k matrix instead, one column per inset.
+
+fig = LaBGAScore_brain_figure(t_fdr, 'layout', 'zoom', 'zoom', 'clusters', ...
+    'zoom_inset', 'raincloud', 'inset_data', dat, 'inset_ylabel', '%s (contrast)', ...
+    'save', fullfile(outdir, '11e_zoom_raincloud_clusters'), 'dpi', dpi);
 close(fig);
 
 

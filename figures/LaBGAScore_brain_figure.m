@@ -58,7 +58,8 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 % 'cutaway'         3-D cutaway or slab, see 'cutaway'.
 % 'subcortex'       3-D subcortical scene, see 'structures'. An atlas input
 %                   is drawn as isosurfaces in unique colours instead.
-% 'zoom'            slices with boxed, magnified insets, see 'zoom'.
+% 'zoom'            slices with boxed insets - magnified, as topographies, or
+%                   as raincloud plots of the per-subject values, see 'zoom'.
 % 'topography'      cluster surface plot, see 'topo_mode'.
 % 'small_multiples' one identical panel per image, see 'panel'.
 % 'composite'       several of the layouts above on one figure, see 'panels'.
@@ -225,7 +226,41 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %               values - the boxed plane for boxes and clusters, a spline
 %               fit over the slice's two axes for ROIs - all insets on one
 %               shared height / colour scale with their own colorbar.
+%               'raincloud': the per-subject values in each cluster, ROI or
+%               box, by group, as jittered points, a box plot and a half
+%               violin, framed and linked to the box; see RAINCLOUD INSETS.
 % 'max_zoom'    at most this many clusters for 'zoom', 'clusters' (default 4)
+%
+% RAINCLOUD INSETS ('zoom_inset', 'raincloud')
+% Show what a group difference consists of - stronger activation, less
+% deactivation or a crossover - which the map cannot (DISCOVERIE paper 2,
+% Figs 2 and 4). Slices sit in the middle; with more than two insets the
+% upper half of the boxes get a row of insets above, the rest a row below.
+% 'inset_data'  the per-subject values, either
+%               - subject images (fmri_data, one image per subject, or a
+%                 file): each inset is the subject's mean over the cluster
+%                 ('clusters') or ROI (ROI names), by @region/extract_data,
+%                 so the images need not share the map's space; or
+%               - an n x k matrix or all-numeric table, one column per inset
+%                 in the order the insets are listed (main slice by main
+%                 slice, box by box) - for values computed elsewhere, e.g.
+%                 residualised PET values, or the extracted_values_*.csv of
+%                 LaBGAScore_secondlevel_extract_direction. Required for
+%                 boxes, which have no voxels to average.
+% 'groups'      group per subject (numeric, logical, cellstr, categorical);
+%               default []: one group. Groups are ordered as
+%               sort(unique(groups)), e.g. -1 before 1.
+% 'group_names' one name per group, in that order (default: the values)
+% 'group_colors' k x 3 (default: red and blue for two groups, as in
+%               DISCOVERIE paper 2; lines(k) otherwise)
+% 'inset_ylabel' y label; '%s' is replaced by the inset's name (default
+%               '%s'), e.g. 'K_1 %s (residualised)'; or a cellstr, one per inset
+% 'inset_ylim'  'shared' (default: one scale, so insets compare) | 'own' |
+%               [ymin ymax]
+% 'inset_zero_line'  dashed line at 0 (default true; 0 is then always in range)
+% 'inset_group_n'    'n = ...' under each group name (default true)
+% 'inset_height'     height of an inset row in mm (default 38)
+% info.panels{k}.raincloud records the names, values, groups and n drawn.
 %
 % TOPOGRAPHY (cluster surface plots)
 % 'topo_mode'   'roi' (default): ROI voxels projected onto two axes and
@@ -316,9 +351,16 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_brain_figure.m         v1.1
+% LaBGAScore_brain_figure.m         v1.2
 %
-% last modified: 2026/11/30
+% last modified: 2026/12/03
+%
+% v1.2: raincloud insets in the zoom layout ('zoom_inset', 'raincloud'),
+%       with 'inset_data', 'groups', 'group_names', 'group_colors',
+%       'inset_ylabel', 'inset_ylim', 'inset_zero_line', 'inset_group_n' and
+%       'inset_height'. An unknown 'zoom_inset' value now errors instead of
+%       silently drawing slice insets. A region ARRAY as input (e.g. the
+%       region_objs_* saved by c2a) no longer errors in resolve_colour.
 %
 % v1.1: smaller topography insets in the zoom layout ('zoom_inset',
 %       'topography') where several boxes share one slice: fonts 1 pt
@@ -551,6 +593,17 @@ addParameter(p, 'max_labels', 8, isnum);
 addParameter(p, 'zoom', {}, @(x) iscell(x) || ischarlike(x));
 addParameter(p, 'zoom_inset', 'slice', ischarlike);
 addParameter(p, 'max_zoom', 4, isnum);
+
+% raincloud insets
+addParameter(p, 'inset_data', [], @(x) true);
+addParameter(p, 'groups', [], @(x) isempty(x) || isnumeric(x) || islogical(x) || iscellstr(x) || iscategorical(x) || isstring(x));
+addParameter(p, 'group_names', {}, @(x) iscell(x) || isstring(x));
+addParameter(p, 'group_colors', [], isnum);
+addParameter(p, 'inset_ylabel', '%s', @(x) ischarlike(x) || iscell(x));
+addParameter(p, 'inset_ylim', 'shared', @(x) ischarlike(x) || isnumeric(x));
+addParameter(p, 'inset_zero_line', true, isnum);
+addParameter(p, 'inset_group_n', true, isnum);
+addParameter(p, 'inset_height', 38, isnum);
 
 % topography
 addParameter(p, 'topo_mode', 'roi', ischarlike);
@@ -833,7 +886,7 @@ pn = struct('type', type, 'Q', Q, 'map', map, 'own_map', own_map, ...
     'C', [], 'layers', {{}}, 'montages', [], 'surf_fslr', [], 'surf_mni', [], ...
     'axes', gobjects(0), 'slice_info', struct('ax', {}, 'orientation', {}, 'coord', {}), ...
     'limits', struct('ax', {}, 'xlim', {}, 'ylim', {}), 'view_axes', gobjects(0), ...
-    'regions', [], 'labels', {{}}, 'topography', [], 'rect', [], 'key_rect', [], 'label_band', [], ...
+    'regions', [], 'labels', {{}}, 'topography', [], 'raincloud', [], 'rect', [], 'key_rect', [], 'label_band', [], ...
     'titles', struct('ax', {}, 'lines', {}));
 
 end
@@ -847,6 +900,7 @@ if ~isempty(pn.C)
     s.cmaprange = pn.C.range;
 end
 if ~isempty(pn.topography), s.topography = pn.topography; end
+if isfield(pn, 'raincloud') && ~isempty(pn.raincloud), s.raincloud = pn.raincloud; end
 if ~isempty(pn.regions), s.n_regions = numel(pn.regions); end
 if ~isempty(pn.labels), s.labels = pn.labels; end
 
@@ -919,7 +973,9 @@ if iscell(map)                                   % small multiples / multirow: p
 else
     probe = apply_threshold(map, Q);
     vals = shown_values(probe);
-    if size(probe.dat, 2) > 1 && ~isa(probe, 'atlas')
+    % a region ARRAY has one .dat per region, so size(probe.dat, 2) is a
+    % comma-separated list and errors; regions carry one value per voxel anyway
+    if ~isa(probe, 'region') && size(probe.dat, 2) > 1 && ~isa(probe, 'atlas')
         vals = shown_values_all(probe);
     end
 end
@@ -1607,7 +1663,12 @@ switch pn.type
         h = head + ceil(nr / nc) * (w / nc + title_mm);
     case 'zoom'
         nmain = zoom_count(pn.map, Q);
-        if nmain == 1
+        if strcmpi(Q.zoom_inset, 'raincloud')
+            % slices in the middle, one row of insets above and, with more
+            % than two insets, a second row below
+            nin = zoom_inset_total(Q, nmain);
+            h = head + min(w / nmain, 60) + foot + (1 + (nin > 2)) * (Q.inset_height + 3);
+        elseif nmain == 1
             h = max(head + w * 0.5 + 4, 30);
         else
             % a slice below, an inset above; both keep their aspect, so a
@@ -2240,7 +2301,14 @@ function [pn, o] = draw_zoom(pn, o, fig, inner)
 % with 'zoom_inset', 'topography', its values as a 3-D surface.
 
 Q = pn.Q;
+if ~any(strcmpi(Q.zoom_inset, {'slice', 'topography', 'raincloud'}))
+    error('LaBGAScore_brain_figure:zoomInset', '''zoom_inset'' must be ''slice'', ''topography'' or ''raincloud''.');
+end
 Z = zoom_specs(pn.map, Q);
+if strcmpi(Q.zoom_inset, 'raincloud')
+    [pn, o] = draw_zoom_raincloud(pn, o, fig, inner, Z);
+    return
+end
 topo = strcmpi(Q.zoom_inset, 'topography');
 if topo && (~isa(pn.map, 'image_vector') || isa(pn.map, 'atlas'))
     error('LaBGAScore_brain_figure:zoomTopoInput', 'topography insets need one image (statistic_image / fmri_data).');
@@ -2405,7 +2473,7 @@ if isempty(Zin)
     error('LaBGAScore_brain_figure:noZoom', 'layout ''zoom'' needs ''zoom''.');
 end
 if isstring(Zin) && ~isscalar(Zin), Zin = cellstr(Zin); end
-Z = struct('orientation', {}, 'coord', {}, 'boxes', {}, 'names', {}, 'roi', {}, 'roi_name', {});
+Z = struct('orientation', {}, 'coord', {}, 'boxes', {}, 'names', {}, 'roi', {}, 'roi_name', {}, 'region', {});
 
 if ischarlike_(Zin)
     if ~strcmpi(Zin, 'clusters')
@@ -2423,6 +2491,7 @@ if ischarlike_(Zin)
     for k = 1:numel(r)
         [~, ip] = max(abs(double(r(k).Z(:))));
         Z(end+1) = zoom_spec(Q.orientation, r(k).XYZmm(:, ip)', r(k).XYZmm', names{k}, [], ''); %#ok<AGROW>
+        Z(end).region = r(k);                          % what a raincloud inset averages over
     end
 
 elseif iscellstr(Zin) && ~any(strcmpi(Zin{1}, {'axial', 'sagittal', 'coronal'}))
@@ -2440,7 +2509,7 @@ else
         nm = {};
         if numel(sp) >= 4, nm = sp{4}; end
         Z(end+1) = struct('orientation', sp{1}, 'coord', sp{2}, 'boxes', sp{3}, 'names', {nm}, ...
-            'roi', [], 'roi_name', ''); %#ok<AGROW>
+            'roi', [], 'roi_name', '', 'region', []); %#ok<AGROW>
     end
 end
 
@@ -2459,7 +2528,7 @@ c = (lo + hi) / 2;
 half = max((hi - lo) / 2, 10);
 box = [c(1) - half(1), c(1) + half(1), c(2) - half(2), c(2) + half(2)];
 s = struct('orientation', orient, 'coord', round(centre(w)), 'boxes', box, 'names', {{name}}, ...
-    'roi', roi, 'roi_name', roi_name);
+    'roi', roi, 'roi_name', roi_name, 'region', []);
 
 end
 
@@ -2477,6 +2546,351 @@ elseif ~isempty(Q.zoom) && ischar(Q.zoom{1})
 else
     n = max(1, numel(Q.zoom));
 end
+
+end
+
+
+function n = zoom_inset_total(Q, nmain)
+% Number of insets: one per cluster or ROI, or one per given box.
+
+n = nmain;
+Zin = Q.zoom;
+if iscell(Zin) && ~isempty(Zin) && ~iscellstr(Zin)
+    if ischar(Zin{1}), Zin = {Zin}; end
+    n = sum(cellfun(@(sp) size(sp{3}, 1), Zin));
+end
+
+end
+
+
+function [pn, o] = draw_zoom_raincloud(pn, o, fig, inner, Z)
+% Slices in the middle; above them, and below them when there are more than
+% two, one framed raincloud per zoomed cluster, ROI or box: the per-subject
+% values in that unit, by group (as in DISCOVERIE paper 2, Figs 2 and 4). It
+% shows what a group difference consists of - more activation, less
+% deactivation or a crossover - which the map itself cannot.
+
+Q = pn.Q;
+H = fig_mm(fig);
+
+% values first, so a data problem errors before anything is drawn
+[vals, names] = zoom_inset_values(Q, Z);
+[gi, gnames, gcols] = inset_groups(Q, size(vals, 1));
+N = size(vals, 2);
+nmain = numel(Z);
+
+two_rows = N > 2;
+gap = 3 / H(2);
+band = min(Q.inset_height / H(2), inner(4) * (0.45 - 0.15 * two_rows));
+foot = Q.slice_coords * (Q.fontsize * 0.45 + 0.5) / H(2);
+if two_rows
+    slice_y = inner(2) + band + gap;
+    slice_h = inner(4) - 2 * (band + gap);
+else
+    slice_y = inner(2);
+    slice_h = inner(4) - band - gap;
+end
+cw = inner(3) / nmain;
+
+pn.zoom_links = struct('main', {}, 'inset', {}, 'box', {}, 'topo', {}, 'rain', {}, 'frame', {}, 'side', {});
+pn.zoom_topo = false;
+
+% main slices, and the figure position of every box centre
+ax_main = gobjects(nmain, 1);
+ins = struct('m', {}, 'box', {}, 'c', {});
+for m = 1:nmain
+    orient = normalise_orientation(Z(m).orientation);
+    pos = [inner(1) + (m - 1) * cw, slice_y + foot, cw, slice_h - foot];
+    ax_main(m) = axes('Parent', fig, 'Position', pos);
+    o = add_montage(o, fig, orient, slice_xyz(orient, Z(m).coord), ax_main(m));
+    pn.montages(end+1) = numel(o.montage);
+    pn.axes(end+1) = ax_main(m);
+    pn.slice_info(end+1) = struct('ax', ax_main(m), 'orientation', orient, 'coord', Z(m).coord);
+    if ~isempty(Z(m).roi)
+        pn.layers{end+1} = layer(Z(m).roi, {'outline', 'color', [0 0 0], 'linewidth', Q.outline_width}, true);
+    end
+    for b = 1:size(Z(m).boxes, 1)
+        bx = Z(m).boxes(b, :);
+        ins(end+1) = struct('m', m, 'box', bx, ...
+            'c', data_to_fig(ax_main(m), [mean(bx(1:2)) mean(bx(3:4)) 0], fig)); %#ok<AGROW>
+    end
+end
+
+% the upper half of the boxes get the row above, the rest the row below;
+% within a row, left to right as on the page, so no two links cross
+c = reshape([ins.c], 2, [])';
+side = repmat({'above'}, N, 1);
+if two_rows
+    [~, oy] = sort(c(:, 2), 'descend');
+    side(oy(ceil(N / 2) + 1:end)) = {'below'};
+end
+
+% one y scale for all insets by default, so their values compare at a glance
+ylims = inset_ylims(vals, Q);
+
+fs = Q.fontsize - 1;
+mm_x = 1 / H(1); mm_y = 1 / H(2);
+for sd = {'above', 'below'}
+    k = find(strcmp(side, sd{1}));
+    if isempty(k), continue, end
+    [~, ox] = sort(c(k, 1)); k = k(ox);
+    sw = inner(3) / numel(k);
+    if strcmp(sd{1}, 'above'), fy = inner(2) + inner(4) - band; else, fy = inner(2); end
+    for s = 1:numel(k)
+        i = k(s);
+        frame = [inner(1) + (s - 1) * sw + 1.5 * mm_x, fy, sw - 3 * mm_x, band];
+        ml = (fs * 0.3528 * 5.8 + 3) * mm_x;          % y label (up to three lines) and tick labels
+        mb = (fs * 0.3528 * (1.4 + 1.3 * Q.inset_group_n) + 2.5) * mm_y;
+        apos = [frame(1) + ml, frame(2) + mb, frame(3) - ml - 2 * mm_x, frame(4) - mb - 2 * mm_y];
+        ax = axes('Parent', fig, 'Position', apos);
+        draw_raincloud(ax, vals(:, i), gi, gnames, gcols, ylims(i, :), Q, fs, i);
+        lab = inset_label(Q, names{i}, i);
+        ylabel(ax, inset_label_lines(lab, 30), 'FontSize', fs, 'Interpreter', 'none');
+        pn.zoom_links(end+1) = struct('main', ax_main(ins(i).m), 'inset', ax, 'box', ins(i).box, ...
+            'topo', false, 'rain', true, 'frame', frame, 'side', sd{1});
+    end
+end
+
+% what was drawn, for the legend and for checking against an extracted table
+pn.raincloud = struct('names', {names}, 'values', vals, 'group', gi, 'group_names', {gnames}, ...
+    'n', accumarray(gi(:), 1)', 'ylim', ylims, 'side', {side'});
+
+end
+
+
+function [vals, names] = zoom_inset_values(Q, Z)
+% Per-subject values, one column per inset, in the order the insets are
+% listed in Z (main slice by main slice, box by box).
+
+names = {};
+src = {};
+for m = 1:numel(Z)
+    for b = 1:size(Z(m).boxes, 1)
+        nm = sprintf('Region %d', numel(names) + 1);
+        if numel(Z(m).names) >= b && ~isempty(Z(m).names{b}), nm = Z(m).names{b}; end
+        names{end+1} = nm; %#ok<AGROW>
+        if ~isempty(Z(m).region)
+            src{end+1} = Z(m).region; %#ok<AGROW>
+        elseif ~isempty(Z(m).roi)
+            src{end+1} = to_region(Z(m).roi); %#ok<AGROW>
+        else
+            src{end+1} = []; %#ok<AGROW>
+        end
+    end
+end
+N = numel(names);
+
+D = Q.inset_data;
+if isempty(D)
+    error('LaBGAScore_brain_figure:noInsetData', ...
+        ['zoom_inset raincloud needs inset_data: subject images (one image per subject) ' ...
+        'or an n x %d matrix / table of values, one column per inset.'], N);
+end
+if ischar(D) || isstring(D), D = fmri_data(char(D), 'noverbose'); end
+
+if istable(D)
+    num = varfun(@isnumeric, D, 'OutputFormat', 'uniform');
+    if ~all(num)
+        error('LaBGAScore_brain_figure:insetTable', ...
+            'inset_data as a table must hold only the %d value columns, one per inset; select them first.', N);
+    end
+    D = table2array(D);
+end
+
+if isnumeric(D)
+    if size(D, 2) ~= N
+        error('LaBGAScore_brain_figure:insetColumns', ...
+            'inset_data has %d columns but there are %d insets (in order: %s).', size(D, 2), N, strjoin(names, ', '));
+    end
+    vals = double(D);
+    return
+end
+
+if ~isa(D, 'image_vector')
+    error('LaBGAScore_brain_figure:insetData', 'inset_data must be an image object, a file, a matrix or a table.');
+end
+vals = nan(size(D.dat, 2), N);
+for i = 1:N
+    r = src{i};
+    if isempty(r)
+        error('LaBGAScore_brain_figure:insetBox', ...
+            ['Inset %d (%s) is a box, which has no voxels to average: pass the values as a matrix, ' ...
+            'or zoom on clusters or ROI names.'], i, names{i});
+    end
+    % @region/extract_data matches voxels by mm coordinate, so the data need
+    % not share the map's space. A bilateral ROI is several regions: average
+    % them voxel-weighted, as one mask would be.
+    ex = extract_data(r, D);
+    nv = arrayfun(@(x) x.numVox, ex(:))';
+    dd = cell2mat(arrayfun(@(x) double(x.dat(:)), ex(:)', 'UniformOutput', false));
+    vals(:, i) = dd * nv(:) / sum(nv);
+end
+
+end
+
+
+function [gi, gnames, gcols] = inset_groups(Q, n)
+% Group index 1..k per subject, in the order of sort(unique(groups)).
+
+g = Q.groups;
+if isempty(g)
+    gi = ones(n, 1);
+    gnames = {'all'};
+else
+    if numel(g) ~= n
+        error('LaBGAScore_brain_figure:groups', 'groups has %d entries but inset_data has %d subjects.', numel(g), n);
+    end
+    [lev, ~, gi] = unique(g(:));
+    if isnumeric(lev) || islogical(lev)
+        gnames = arrayfun(@(x) num_label(double(x)), lev, 'UniformOutput', false)';
+    else
+        gnames = cellstr(string(lev))';
+    end
+end
+k = max(gi);
+if ~isempty(Q.group_names)
+    gn = cellstr(Q.group_names);
+    if numel(gn) ~= k
+        error('LaBGAScore_brain_figure:groupNames', 'group_names has %d names for %d groups.', numel(gn), k);
+    end
+    gnames = gn(:)';
+end
+gcols = Q.group_colors;
+if isempty(gcols)
+    if k == 2
+        gcols = [0.85 0.30 0.32; 0.25 0.45 0.62];      % as in DISCOVERIE paper 2
+    else
+        gcols = lines(k);
+    end
+end
+if size(gcols, 1) < k
+    error('LaBGAScore_brain_figure:groupColors', 'group_colors has %d rows for %d groups.', size(gcols, 1), k);
+end
+
+end
+
+
+function yl = inset_ylims(vals, Q)
+% One row per inset: shared (default), each its own ('own'), or given. With
+% the zero line on, 0 is always inside the range.
+
+N = size(vals, 2);
+if isnumeric(Q.inset_ylim) && numel(Q.inset_ylim) == 2
+    yl = repmat(Q.inset_ylim(:)', N, 1);
+    return
+end
+if strcmpi(Q.inset_ylim, 'own')
+    yl = zeros(N, 2);
+    for i = 1:N, yl(i, :) = value_range(vals(:, i), Q.inset_zero_line); end
+else
+    yl = repmat(value_range(vals(:), Q.inset_zero_line), N, 1);
+end
+pad = 0.06 * max(yl(:, 2) - yl(:, 1), eps);
+yl = yl + [-pad pad];
+
+end
+
+
+function r = value_range(v, with_zero)
+
+v = v(isfinite(v));
+if with_zero, v = [v(:); 0]; end
+if isempty(v), r = [-1 1]; return, end
+r = [min(v) max(v)];
+if r(1) == r(2), r = r + [-1 1]; end
+
+end
+
+
+function lines = inset_label_lines(str, n)
+% Up to three lines of at most about n characters: wrap_words stops at two,
+% which cut 'Rostral Raphe (Serotonergic) (stress - control, z)' mid-unit.
+
+words = strsplit(strtrim(str), ' ');
+lines = {''};
+for i = 1:numel(words)
+    if isempty(lines{end})
+        lines{end} = words{i};
+    elseif numel(lines{end}) + 1 + numel(words{i}) <= n
+        lines{end} = [lines{end} ' ' words{i}];
+    else
+        lines{end+1, 1} = words{i}; %#ok<AGROW>
+    end
+end
+if numel(lines) > 3
+    lines = [lines(1:2); {[strjoin(lines(3:end)', ' ')]}];
+    if numel(lines{3}) > n, lines{3} = [lines{3}(1:n - 3) '...']; end
+end
+
+end
+
+
+function s = inset_label(Q, name, i)
+
+if iscell(Q.inset_ylabel)
+    s = Q.inset_ylabel{min(i, numel(Q.inset_ylabel))};
+else
+    s = strrep(char(Q.inset_ylabel), '%s', name);
+end
+
+end
+
+
+function draw_raincloud(ax, y, gi, gnames, gcols, yl, Q, fs, seed)
+% Vertical raincloud per group: jittered points, a Tukey box plot and a half
+% violin (kernel density), left to right. Colours are tints, not alpha:
+% headless MATLAB renders with painters, which drops transparency.
+
+hold(ax, 'on');
+k = numel(gnames);
+if Q.inset_zero_line
+    plot(ax, [0.5 k + 0.5], [0 0], '--', 'Color', [0.55 0.55 0.55], 'LineWidth', 0.5);
+end
+str = RandStream('mt19937ar', 'Seed', seed);           % the same jitter on every run
+has_ks = ~isempty(which('ksdensity'));
+tick = cell(1, k);
+for j = 1:k
+    yy = y(gi == j);
+    yy = yy(isfinite(yy));
+    c = gcols(j, :);
+    face = 1 - (1 - c) * 0.55;
+    edge = c * 0.85;
+    tick{j} = strrep(gnames{j}, '_', '\_');
+    if Q.inset_group_n
+        tick{j} = sprintf('%s\\newline{\\itn} = %d', tick{j}, numel(yy));
+    end
+    if isempty(yy), continue, end
+
+    xj = j - 0.27 + (rand(str, numel(yy), 1) - 0.5) * 0.12;
+    plot(ax, xj, yy, 'o', 'MarkerSize', 2.2, 'MarkerFaceColor', face, 'MarkerEdgeColor', edge, 'LineWidth', 0.3);
+
+    qq = quantile(yy, [0.25 0.5 0.75]);
+    w = 1.5 * (qq(3) - qq(1));
+    lo = min(yy(yy >= qq(1) - w)); hi = max(yy(yy <= qq(3) + w));
+    bw = 0.06;
+    plot(ax, [j j], [hi qq(3)], '-', 'Color', edge, 'LineWidth', 0.6);
+    plot(ax, [j j], [qq(1) lo], '-', 'Color', edge, 'LineWidth', 0.6);
+    plot(ax, j + [-bw bw] / 2, [hi hi], '-', 'Color', edge, 'LineWidth', 0.6);
+    plot(ax, j + [-bw bw] / 2, [lo lo], '-', 'Color', edge, 'LineWidth', 0.6);
+    patch(ax, j + [-bw bw bw -bw], qq([1 1 3 3]), face, 'EdgeColor', edge, 'LineWidth', 0.6);
+    plot(ax, j + [-bw bw], [qq(2) qq(2)], '-', 'Color', c * 0.6, 'LineWidth', 1.1);
+
+    if has_ks && numel(yy) > 2 && std(yy) > 0
+        yi = linspace(min(yy), max(yy), 120);
+        f = ksdensity(yy, yi);
+        f = f / max(f) * 0.28;
+        x0 = j + 0.1;
+        patch(ax, [x0 + zeros(1, numel(yi)), fliplr(x0 + f)], [yi, fliplr(yi)], face, ...
+            'EdgeColor', edge, 'LineWidth', 0.6);
+    end
+end
+if ~has_ks
+    lbf_warn('LaBGAScore_brain_figure:noKsdensity', ...
+        'ksdensity (Statistics Toolbox) not found: rainclouds drawn without the density half.');
+end
+set(ax, 'XLim', [0.5 k + 0.5], 'XTick', 1:k, 'XTickLabel', tick, 'TickLabelInterpreter', 'tex', ...
+    'YLim', yl, 'FontSize', fs, 'FontName', Q.fontname, 'Box', 'off', 'TickDir', 'out', 'LineWidth', 0.5, ...
+    'TickLength', [0.02 0.02], 'Layer', 'top', 'Color', 'none');
 
 end
 
@@ -2599,6 +3013,7 @@ function annotate_panel(pn, overlay, fig, ~)
 Q = pn.Q;
 
 % slice coordinates and L / R
+hcoord = gobjects(0);
 for k = 1:numel(pn.slice_info)
     s = pn.slice_info(k);
     if any(pn.axes == s.ax) && any(arrayfun(@(L) L.ax == s.ax, pn.limits))
@@ -2609,8 +3024,8 @@ for k = 1:numel(pn.slice_info)
     if Q.slice_coords
         letter = struct('axial', 'z', 'coronal', 'y', 'sagittal', 'x');
         bb = data_box(s.ax, fig);
-        text(overlay, (bb(1) + bb(3)) / 2, bb(2), sprintf('%s = %g', letter.(s.orientation), s.coord), ...
-            'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', Q.fontsize - 1);
+        hcoord(end+1) = text(overlay, (bb(1) + bb(3)) / 2, bb(2), sprintf('%s = %g', letter.(s.orientation), s.coord), ...
+            'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', Q.fontsize - 1); %#ok<AGROW>
     end
 end
 if Q.lr_labels
@@ -2644,6 +3059,31 @@ if isfield(pn, 'zoom_links')
         bx = b([1 2 2 1 1]); by = b([3 3 4 4 3]);
         for j = 1:5, bp(j, :) = data_to_fig(z.main, [bx(j) by(j) 0], fig); end
         plot(overlay, bp(:, 1), bp(:, 2), 'k-', 'LineWidth', 0.6);
+        if isfield(z, 'rain') && z.rain
+            % a frame around the raincloud, joined to the box edge that faces it
+            fr = z.frame;
+            plot(overlay, fr(1) + [0 fr(3) fr(3) 0 0], fr(2) + [0 0 fr(4) fr(4) 0], 'k-', 'LineWidth', 0.6);
+            ye = [bp(1, 2) bp(3, 2)];                      % fig y of the box's two v-edges
+            if strcmp(z.side, 'above')
+                [~, e] = max(ye); fy = fr(2);
+            else
+                [~, e] = min(ye); fy = fr(2) + fr(4);
+            end
+            ev = b(3 + (e == 2));                          % that edge in mm
+            bc = [data_to_fig(z.main, [b(1) ev 0], fig); data_to_fig(z.main, [b(2) ev 0], fig)];
+            bc = sortrows(bc, 1);
+            % a callout, not a funnel: the box's corners join the stretch of
+            % the frame edge straight above (or below) the box, slid inside the
+            % frame where needed. Joining the frame's own corners gave long
+            % diagonals across the neighbouring slices.
+            w = bc(2, 1) - bc(1, 1);
+            xc = min(max(mean(bc(:, 1)), fr(1) + w / 2), fr(1) + fr(3) - w / 2);
+            ic = [xc - w / 2 fy; xc + w / 2 fy];
+            for j = 1:2
+                plot(overlay, [bc(j, 1) ic(j, 1)], [bc(j, 2) ic(j, 2)], 'k-', 'LineWidth', 0.5);
+            end
+            continue
+        end
         if z.topo
             % a 3-D inset: join the box to the two outermost corners of its floor
             xl = get(z.inset, 'XLim'); yl = get(z.inset, 'YLim'); zf = min(get(z.inset, 'ZLim'));
@@ -2673,6 +3113,13 @@ if isfield(pn, 'zoom_links')
             plot(overlay, [bc(ob(j), 1) ic(oi(j), 1)], [bc(ob(j), 2) ic(oi(j), 2)], 'k-', 'LineWidth', 0.5);
         end
     end
+end
+
+% raincloud callouts run down past the slices: keep the slice coordinates
+% readable on top of them
+if isfield(pn, 'zoom_links') && ~isempty(pn.zoom_links) && isfield(pn.zoom_links, 'rain') && ~isempty(hcoord)
+    set(hcoord, 'BackgroundColor', 'w', 'Margin', 0.5);
+    uistack(hcoord, 'top');
 end
 
 % markers (small multiples)

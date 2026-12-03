@@ -21,6 +21,7 @@ identical whoever runs it.
   - [Styles](#styles)
   - [Annotation](#annotation)
   - [Topography](#topography)
+  - [Raincloud insets](#raincloud-insets)
   - [Export](#export)
   - [What `info` records](#what-info-records)
   - [Gallery](#gallery)
@@ -92,7 +93,7 @@ should do neither by accident.
 | `surfaces` | fsLR inflated / flat, or MNI midthickness; accurately projected | Sun et al. 2026 Fig 6 |
 | `cutaway` | `left_cutaway`, `left_insula_slab`, `coronal_slabs_4`, ... | Kwon et al. 2026 Fig 1b |
 | `subcortex` | an `addbrain` scene in two oblique views; an atlas as isosurfaces | Kwon et al. 2026 Fig 5a |
-| `zoom` | slices with boxed insets, named above each inset and ordered as their boxes are on the page, so neighbouring connector lines cannot cross. Insets are magnified slices, or with `'zoom_inset', 'topography'` 3-D surfaces on one shared scale; the boxes are yours, the `'clusters'` of the map, or atlas ROIs - see [Topography](#topography) | Kragel et al. 2023 Fig 1 |
+| `zoom` | slices with boxed insets, named above each inset and ordered as their boxes are on the page, so neighbouring connector lines cannot cross. Insets are magnified slices, with `'zoom_inset', 'topography'` 3-D surfaces on one shared scale, or with `'zoom_inset', 'raincloud'` the per-subject values by group (see [Raincloud insets](#raincloud-insets)); the boxes are yours, the `'clusters'` of the map, or atlas ROIs - see [Topography](#topography) | Kragel et al. 2023 Fig 1; DISCOVERIE paper 2 Figs 2, 4 |
 | `small_multiples` | one identical panel per image, shared colour limits, optional ring markers | Sun et al. 2026 Fig 3, 9 |
 | `topography` | cluster surface plots, see [below](#topography) | Kragel et al. 2023 Fig 1c |
 | `composite` | any of the above on one figure, lettered | |
@@ -204,6 +205,34 @@ Cluster surface plots, two modes:
   with the plane and the box, e.g. `sagittal slice x = 38 mm (y -10 to 30, z -20
   to 20)`. A `'panel_title'` replaces the automatic title in both modes.
 
+### Raincloud insets
+
+A group difference on a map says one group's value is higher, not what that
+consists of: stronger activation, **less deactivation**, or a crossover. In the
+DISCOVERIE paper-1 review the vmPFC's "stronger activation in IBS" turned out to be
+less deactivation (HC -0.89, IBS -0.26). `'zoom_inset', 'raincloud'` puts the
+answer in the figure, as the hand-made paper-2 Figs 2 and 4 did:
+
+- **One framed raincloud per zoomed cluster, ROI or box**: jittered points, a Tukey
+  box plot and a half violin per group, a dashed line at 0, and *n* under each
+  group name. With more than two insets the upper half of the boxes get a row above
+  the slices, the rest a row below; each inset is joined to its box by a short
+  callout, so links do not cross the neighbouring slices.
+- **`'inset_data'`** is either subject images (one per subject; each inset is the
+  subject's mean over the cluster or ROI, by `@region/extract_data`, so the images
+  need not share the map's space) or an n x k matrix / numeric table, one column per
+  inset in inset order, for values computed elsewhere: residualised PET values, or
+  `LaBGAScore_secondlevel_extract_direction`'s `extracted_values_*.csv`. Boxes have
+  no voxels and need the matrix.
+- **`'groups'`** orders groups as `sort(unique(groups))`, so LaBGAS's -1 / +1 coding
+  puts controls first; `'group_names'` names them in that order.
+- **One y scale for all insets** by default (`'inset_ylim'`, `'own'` or a range), with
+  0 always in range while the zero line is on.
+- **Tints, not transparency**: headless MATLAB renders with painters, which drops
+  alpha, so the fills are lightened colours.
+- `info.panels{k}.raincloud` records the names, values, groups and *n* drawn, so a
+  figure can be checked against the table it illustrates.
+
 ### Export
 
 `'save'` with `'formats'` `{'png'}` (default), `'pdf'`, `'svg'`, `'tif'`;
@@ -285,6 +314,10 @@ script itself never writes into the repository.
 **Topography insets from the boxes of section 11** (section 11d)
 
 ![Topography insets from the boxes of section 11](example_figures/11d_zoom_topography_boxes.png)
+
+**Raincloud insets zooming out of the four strongest clusters** (section 11e)
+
+![Raincloud insets zooming out of the four strongest clusters](example_figures/11e_zoom_raincloud_clusters.png)
 
 **An atlas subset (ventral striatum, amygdala, insula) coloured by its `labels_3` names, with a swatch legend** (section 12)
 
@@ -428,6 +461,22 @@ What was run, on the LaBGAS server (MATLAB R2021a), 2026-11-26/27:
   `figures/`. `clean/set_after_use.py` flags 30 names in the function file, all
   the same variable name reused in separate local functions, which a checker
   written for scripts reads as one namespace.
+
+- **v1.2 raincloud insets (2026-12-03), headless**:
+  - the four existing zoom sections (11, 11b-d) are **pixel-identical** to v1.1,
+    so the slice and topography insets are unchanged;
+  - on `emotionreg`, matrix input reproduces image input exactly, and every inset
+    equals an independently extracted cluster mean;
+  - on DISCOVERIE model_2h (158 subjects, HC/IBS), the four "stronger activation in
+    IBS" clusters, drawn from a region array with the z-scored contrast images,
+    match `LaBGAScore_secondlevel_extract_direction`'s extracted values to
+    5e-15. The vmPFC inset shows HC -0.886 against IBS -0.256: less
+    deactivation, not more activation;
+  - a box with image data raises `insetBox`, as intended;
+  - the region-array input fix in `resolve_colour` was found by this run.
+
+- **The example script again on v1.2 (2026-12-03), headless**: all 20 figure
+  sections, 21 files, no error and no warning from the function.
 
 Not tested: the `vector` pdf/svg route headless, `'surface', 'flat'`, and the
 `full hcp` / `full2` / `compact3` presets.
