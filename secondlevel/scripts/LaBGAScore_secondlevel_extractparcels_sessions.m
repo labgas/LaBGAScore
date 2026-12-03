@@ -100,9 +100,17 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_secondlevel_extractparcels_sessions.m          v2.0
+% LaBGAScore_secondlevel_extractparcels_sessions.m          v2.1
 %
-% last modified: 2026/09/29
+% last modified: 2026/12/03
+%
+% v2.1: atlas_granularity = 1 no longer crashes. The atlas was always passed
+%       to downsample_parcellation with 'labels_<granularity>', which rejects
+%       'labels_1' ("Unrecognized input datatype"); c2a only downsamples above
+%       1. The granularity saved in the parcel-wise results file now also
+%       takes precedence over the workspace value, since a model's parcel
+%       script often sets its own (DISCOVERIE model_2h: 3 saved, 1 in
+%       a2_set_default_options). Found by LaBGAScore_secondlevel_extract_direction.
 
 
 %% ========================================================================
@@ -191,8 +199,22 @@ if do_parcel
         fprintf('\nLoading parcel-wise results from %s\n\n', savefilenamedata);
         P = load(savefilenamedata);
 
-        atlas            = load_atlas(atlasname_glm);
-        atlas_downsample = downsample_parcellation(atlas, ['labels_' num2str(atlas_granularity)]);
+        % The parcel-wise run saves the granularity it used, and a model's
+        % parcel script often sets its own, so the saved value wins (see v2.1).
+        % Granularity 1 is the atlas as it is: c2a only downsamples above it,
+        % and downsample_parcellation rejects 'labels_1'.
+        gran = atlas_granularity;
+        if isfield(P, 'atlas_granularity') && ~isempty(P.atlas_granularity)
+            if P.atlas_granularity ~= gran
+                fprintf('atlas_granularity %d from the parcel-wise results file (workspace: %d)\n', ...
+                        P.atlas_granularity, gran);
+            end
+            gran = P.atlas_granularity;
+        end
+        atlas_downsample = load_atlas(atlasname_glm);
+        if gran ~= 1
+            atlas_downsample = downsample_parcellation(atlas_downsample, ['labels_' num2str(gran)]);
+        end
 
         switch parcel_type
             case 'unc',   region_objs = P.region_objs_unc;
@@ -243,7 +265,7 @@ if do_parcel
                 error(['%d region(s) do not match any label in atlas "%s" at granularity %d: %s. ' ...
                        'The region set and the atlas disagree - check that atlasname_glm and ' ...
                        'atlas_granularity match the prep_3a run.'], ...
-                       numel(bad), atlasname_glm, atlas_granularity, strjoin(bad, ', '));
+                       numel(bad), atlasname_glm, gran, strjoin(bad, ', '));
             end
 
             % Several regions can share a parcel: thresholding splits one parcel

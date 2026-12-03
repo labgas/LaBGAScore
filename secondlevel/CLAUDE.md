@@ -358,6 +358,27 @@ and read their outputs:
   is what `c2a` uses); and `region_objs_tfce_corr` holds only the one correction named by
   `tfce_correction`, so requesting the other and trusting it returns mislabelled clusters.
 
+- `LaBGAScore_secondlevel_extract_direction.m` (2026-12-03) is the **single-session**
+  counterpart of both: for one contrast of a between-subject GLM it extracts per-subject values in
+  the surviving clusters, parcels and all a priori ROIs, and labels each unit by what the group
+  difference consists of (per-group means against 0, read from the higher-coded group's side:
+  "less deactivation in patient", "crossover", ...). Written to make the DISCOVERIE paper-1 vmPFC
+  check repeatable; on model_2h it reproduces that check exactly (vmPFC HC -0.886, IBS -0.256).
+  Four things found by running it, not by reading:
+  - **`c2a`'s voxel regions are not always in the file.** A later `prep_3a` rerun rewrites
+    `regression_stats_and_maps_*.mat` without them (model_2h). The `fdr`/`unc` branches then rebuild
+    the clusters from the saved t map exactly as `c2a` does (`threshold(t,q,'fdr','k',k)`, `region`,
+    drop below k, atlas labels) and say so.
+  - **`atlas_granularity` 1 must not be downsampled**: `downsample_parcellation` rejects
+    `'labels_1'`, and `c2a` only downsamples above 1. `extractparcels_sessions.m` had the same
+    unguarded call; fixed in its v2.1 (2026-12-03), which also takes the saved granularity.
+  - **The parcel-wise run's own granularity can differ from the workspace's** (model_2h: 3 saved in
+    `parcelwise_stats_and_maps_*.mat`, 1 in `a2_set_default_options`), so the saved value wins.
+  - **Row alignment is checked, not assumed:** the regressor rebuilt from `DAT` (with
+    `subject_filter` and `design_covs` as in `prep_3a`) must equal the fit's `X` column row by row,
+    and the parcel/ROI row counts must match; the regressor's OLS beta on the extracted values is
+    compared with the fitted betas (r = .988 on model_2h, a robust fit, so close but not identical).
+
 Consequence: option variables such as `mygroupnamefield`, the `results_suffix` value(s),
 `myscaling_glm`, `atlasname_glm`, `roi_modelname`, and `roi_set_name` **must match the values used in
 the upstream `prep_3a` / `a2_set_default_options` run**, or the `load` finds no file or the wrong one. Directories

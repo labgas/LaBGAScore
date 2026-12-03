@@ -130,6 +130,7 @@ since-deleted models, was removed on 2026-10-26; it is in git history.)
 |---|---|
 | `LaBGAScore_secondlevel_extractparcels_sessions.m` | extracts parcel-wise values from a parcellation for mixed-model analysis |
 | `LaBGAScore_secondlevel_extractclusters_sessions.m` | the voxel-based counterpart, working on `c2a` output (FDR, TFCE FDR or TFCE FWE) |
+| `LaBGAScore_secondlevel_extract_direction.m` | the single-session counterpart of both: per-subject values in the surviving clusters, parcels and a priori ROIs of one contrast, with per-group means tested against 0 and a direction label - stronger activation, less deactivation, crossover - for each unit |
 | `LaBGAScore_secondlevel_roi_run_plot_PLS_ENet_pipeline.m`, `..._PLSR_pipeline.m` | ROI-level runners for the ML pipelines |
 | `LaBGAScore_secondlevel_MS_mat_pipeline.m` | multi-session `.mat` pipeline |
 | `LaBGAScore_secondlevel_mvpa_beta_maps_conn.m` | MVPA beta maps from CONN output |
