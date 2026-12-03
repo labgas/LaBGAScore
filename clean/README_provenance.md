@@ -263,6 +263,22 @@ Writes `dependencies.tsv`, `dependencies.yml` and `DEPENDENCIES.md` into the
 repository root. All three are **generated — never edit them by hand**. The LaBGAS
 website collects the `.yml` via `scripts/refresh_dependencies.py`.
 
+**Diff the result against the previous version before committing.** Two traps
+seen on 2026-12-03 (v3.1.0) remove correct edges without any error:
+
+- **A second clone of a dependency.** With `osprey_2_9_0` cloned beside the lab's
+  `osprey`, every Osprey call became a cross-repo tie. Neither clone was on the
+  headless path, so `which()` could not break the tie, and both `mrs` run scripts
+  lost all 8 of their Osprey edges. Exclude the extra clone from the index
+  (`LaBGAScore_dep_build_index('excluderoots', {'ExploreASL', 'osprey_2_9_0'})`)
+  and put the clone the scripts document on the path.
+- **Path order decides a method tie.** `get_wh_image` exists in CanlabCore
+  (`@image_vector`) and canlab_single_trials (`@fmri_data_st`). With
+  canlab_single_trials first on the path, the JuSpace edge disappeared. Moving it
+  to the end of the path restores the v3.0.0 result. Putting CanlabCore first
+  instead also "resolves" the genuinely ambiguous `pipeline`
+  (CanlabCore vs ooFmriDataObjML), which is wrong in the other direction.
+
 ## What the fields mean
 
 **Resolution** — how confidently a commit was recovered:

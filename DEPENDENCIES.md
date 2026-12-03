@@ -3,7 +3,7 @@
 > **Generated file — do not edit.** Regenerate with
 > `LaBGAScore_dep_report('/data/master_github_repos/LaBGAScore')`
 > (see `clean/LaBGAScore_dep_report.m` in LaBGAScore).
-> Generated 2026-11-27 by MATLAB 2021a.
+> Generated 2026-12-03 by MATLAB 2021a.
 
 This document records which **external** functions each file calls and which
 repository those live in. Calls that resolve back into this repository, and
@@ -58,7 +58,8 @@ than guessed:
 | `LaBGAScore_decoding_SVM_between_subjects` | decoding_toolbox | CANlab_help_examples, CanlabCore, ComBatHarmonization, spm12 | 9 | 1 |
 | `LaBGAScore_decoding_template_xclass_acc` | decoding_toolbox | CANlab_help_examples, CanlabCore, spm12 | 12 | 4 |
 | `LaBGAScore_export_scaled_contrasts` | decoding_toolbox | — | 0 | 0 |
-| `LaBGAScore_brain_figure` | figures | CanlabCore | 24 | 15 |
+| `DWI2SMI` | dwi | SMI | 1 | 0 |
+| `LaBGAScore_brain_figure` | figures | CanlabCore | 25 | 15 |
 | `LaBGAScore_brain_figure_example` | figures | CanlabCore | 7 | 1 |
 | `canlabCmap` | figures | — | 0 | 0 |
 | `cluster_surface_plots` | figures | spm12 | 2 | 0 |
@@ -142,6 +143,7 @@ than guessed:
 | `LaBGAScore_region_table` | secondlevel | CanlabCore | 6 | 0 |
 | `LaBGAScore_region_table_safe` | secondlevel | — | 0 | 0 |
 | `LaBGAScore_secondlevel_MS_mat_pipeline` | secondlevel | spm12 | 1 | 0 |
+| `LaBGAScore_secondlevel_extract_direction` | secondlevel | CANlab_help_examples, CanlabCore | 9 | 1 |
 | `LaBGAScore_secondlevel_extractclusters_sessions` | secondlevel | CANlab_help_examples, CanlabCore | 4 | 0 |
 | `LaBGAScore_secondlevel_extractparcels_sessions` | secondlevel | CANlab_help_examples, CanlabCore | 3 | 0 |
 | `LaBGAScore_secondlevel_mvpa_beta_maps_conn` | secondlevel | CanlabCore, ooFmriDataObjML | 18 | 18 |
@@ -158,11 +160,14 @@ than guessed:
 | `bootstrapOOB_PLSDA` | secondlevel | CanlabCore | 1 | 0 |
 | `bootstrapOOB_PLSR` | secondlevel | CanlabCore | 1 | 0 |
 | `capLV` | secondlevel | — | 0 | 0 |
+| `computeGlobalFeature` | secondlevel | — | 0 | 0 |
 | `dice_statistic_image` | secondlevel | — | 0 | 0 |
 | `dice_statistic_image_by_roi` | secondlevel | — | 0 | 0 |
 | `enetLambdaGrid` | secondlevel | — | 0 | 0 |
 | `foldPreprocess` | secondlevel | — | 0 | 0 |
 | `globalBaselineCV` | secondlevel | CanlabCore | 1 | 0 |
+| `globalBaselineInference` | secondlevel | — | 0 | 0 |
+| `globalBootstrapOOB` | secondlevel | — | 0 | 0 |
 | `group_tfce_from_subject_maps` | secondlevel | CanlabCore | 1 | 0 |
 | `logitSafe` | secondlevel | — | 0 | 0 |
 | `makeGroupedFolds` | secondlevel | — | 0 | 0 |
@@ -200,17 +205,18 @@ than guessed:
 
 | Repository | Call edges | Distinct functions |
 |---|---:|---:|
-| CanlabCore | 734 | 72 |
+| CanlabCore | 749 | 73 |
 | spm12 | 208 | 33 |
 | ooFmriDataObjML | 18 | 11 |
 | osprey | 16 | 8 |
 | CoSMoMVPA | 15 | 15 |
-| CANlab_help_examples | 12 | 2 |
+| CANlab_help_examples | 13 | 2 |
 | CanlabPrivate | 6 | 2 |
 | canlab_single_trials | 4 | 2 |
 | ComBatHarmonization | 2 | 1 |
 | MasksPrivate | 1 | 1 |
 | Neuroimaging_Pattern_Masks | 1 | 1 |
+| SMI | 1 | 1 |
 
 ## Per-script detail
 
@@ -475,6 +481,14 @@ No external dependencies.
 
 No external dependencies.
 
+### `DWI2SMI`
+
+`dwi/DWI2SMI.m`
+
+**SMI**
+
+- `SMI`
+
 ### `LaBGAScore_brain_figure`
 
 `figures/LaBGAScore_brain_figure.m`
@@ -487,6 +501,7 @@ No external dependencies.
 - `canlab_colormap`
 - `canlab_get_underlay_image`
 - `canlab_results_fmridisplay`
+- `extract_data` *(@atlas)* — `ambiguous_within_repo`, 2 candidates
 - `fmri_data` *(@fmri_data)*
 - `fmri_mask_image` *(@fmri_mask_image)*
 - `fmridisplay` *(@fmridisplay)*
@@ -1259,6 +1274,25 @@ No external dependencies.
 
 - `MA_model_space`
 
+### `LaBGAScore_secondlevel_extract_direction`
+
+`secondlevel/scripts/LaBGAScore_secondlevel_extract_direction.m`
+
+**CANlab_help_examples**
+
+- `a_set_up_paths_always_run_first`
+
+**CanlabCore**
+
+- `autolabel_regions_using_atlas` *(@region)*
+- `downsample_parcellation` *(@atlas)*
+- `extract_data` *(@atlas)* — `ambiguous_within_repo`, 2 candidates
+- `get_wh_image` *(@image_vector)*
+- `group` *(@group)* — `dotcall`
+- `load_atlas`
+- `region` *(@region)*
+- `threshold` *(@atlas)* — `ambiguous_within_repo`, 5 candidates
+
 ### `LaBGAScore_secondlevel_extractclusters_sessions`
 
 `secondlevel/scripts/LaBGAScore_secondlevel_extractclusters_sessions.m`
@@ -1434,6 +1468,12 @@ No external dependencies.
 
 No external dependencies.
 
+### `computeGlobalFeature`
+
+`secondlevel/functions/computeGlobalFeature.m`
+
+No external dependencies.
+
 ### `dice_statistic_image`
 
 `secondlevel/functions/dice_statistic_image.m`
@@ -1465,6 +1505,18 @@ No external dependencies.
 **CanlabCore**
 
 - `training` *(@chain)* — `ambiguous_within_repo`, 38 candidates
+
+### `globalBaselineInference`
+
+`secondlevel/functions/globalBaselineInference.m`
+
+No external dependencies.
+
+### `globalBootstrapOOB`
+
+`secondlevel/functions/globalBootstrapOOB.m`
+
+No external dependencies.
 
 ### `group_tfce_from_subject_maps`
 
