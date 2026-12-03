@@ -100,7 +100,10 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_secondlevel_extractparcels_sessions.m          v2.1
+% LaBGAScore_secondlevel_extractparcels_sessions.m          v2.2
+%
+% v2.2 (2026-12-03): c2a region objects read from c2a_regions_<results
+% file> (c2a v8.6) when the results file no longer holds them.
 %
 % last modified: 2026/12/03
 %
@@ -214,6 +217,18 @@ if do_parcel
         atlas_downsample = load_atlas(atlasname_glm);
         if gran ~= 1
             atlas_downsample = downsample_parcellation(atlas_downsample, ['labels_' num2str(gran)]);
+        end
+
+        % c2a v8.6+ keeps its region objects in c2a_regions_<results file>;
+        % older c2a appended them to the results file (deleted there by any
+        % later prep_3a run)
+        if ~isfield(P, ['region_objs_' parcel_type])
+            [f_parobj, par_how] = LaBGAScore_c2a_region_file(savefilenamedata);
+            if strcmp(par_how, 'missing')
+                error('No c2a region objects for %s; run c2a on the parcel-wise results first.', savefilenamedata);
+            end
+            Qp = load(f_parobj); fq = fieldnames(Qp);
+            for iq = 1:numel(fq), P.(fq{iq}) = Qp.(fq{iq}); end
         end
 
         switch parcel_type

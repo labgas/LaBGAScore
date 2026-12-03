@@ -146,7 +146,11 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_secondlevel_extract_direction.m          v1.0
+% LaBGAScore_secondlevel_extract_direction.m          v1.1
+%
+% v1.1 (2026-12-03): cluster columns named r<region_index>_<label>
+% (LaBGAScore_cluster_key), matching c2a's printed tables; c2a region
+% objects read from c2a_regions_<results file> (c2a v8.6), with fallback.
 %
 % last modified: 2026/12/03
 
@@ -367,7 +371,12 @@ if do_cluster
     else
 
         fprintf('reading %s\n', f_reg);
-        V    = whos('-file', f_reg);
+        % c2a's region objects and TFCE images: c2a_regions_<results file> since
+        % c2a v8.6, the results file itself before (deleted there by any later
+        % prep_3a run). If neither holds them, fdr/unc are rebuilt below.
+        [f_regobj, reg_how] = LaBGAScore_c2a_region_file(f_reg);
+        fprintf('region objects: %s (%s)\n', f_regobj, reg_how);
+        if strcmp(reg_how, 'missing'), V = struct('name', {}); else, V = whos('-file', f_regobj); end
         have = @(nm) any(strcmp({V.name}, nm));
 
         Q  = load(f_reg, 'regression_stats_results');
@@ -405,7 +414,7 @@ if do_cluster
             case {'fdr','unc'}
                 vname = ['region_objs_' lower(cluster_type)];
                 if have(vname)
-                    Q2 = load(f_reg, vname);
+                    Q2 = load(f_regobj, vname);
                     regs = Q2.(vname){contrast_idx};
                     if iscell(regs), regs = regs{j}; end
                     src = sprintf('%s saved by c2a', vname);
@@ -433,10 +442,10 @@ if do_cluster
                 if ~have('tfce_correction')
                     error('No TFCE results in %s (c2a without TFCE, or dotfce false in prep_3a).', f_reg);
                 end
-                Q2 = load(f_reg, 'tfce_correction');
+                Q2 = load(f_regobj, 'tfce_correction');
                 stored = lower(strtrim(Q2.tfce_correction));
                 if strcmp(stored, want)
-                    Q3 = load(f_reg, 'region_objs_tfce_corr');
+                    Q3 = load(f_regobj, 'region_objs_tfce_corr');
                     regs = Q3.region_objs_tfce_corr{contrast_idx};
                     if iscell(regs), regs = regs{min(j, numel(regs))}; end
                     src = sprintf('region_objs_tfce_corr (tfce_correction = %s)', stored);
@@ -446,7 +455,7 @@ if do_cluster
                         error('Stored TFCE regions are %s and %s is not in the file; rerun c2a with tfce_correction = ''%s''.', ...
                               upper(stored), imgs_var, want);
                     end
-                    Q3  = load(f_reg, imgs_var);
+                    Q3  = load(f_regobj, imgs_var);
                     img = Q3.(imgs_var){contrast_idx};
                     if iscell(img), img = img{min(j, numel(img))}; end
                     if ~isempty(img)
@@ -483,9 +492,9 @@ if do_cluster
                 vals(:,k) = ex(k).dat(:);
             end
 
-            raw = {regs.shorttitle};
-            raw(cellfun(@isempty, raw)) = {'unlabeled'};
-            names = matlab.lang.makeUniqueStrings(matlab.lang.makeValidName(raw));
+            % r<index>_<label>: <index> = region_index in c2a's printed tables
+            % when the regions are c2a's own (see LaBGAScore_cluster_key)
+            names = LaBGAScore_cluster_key(regs);
 
             % Row alignment check 2 (note 3): OLS beta vs fitted betas over each cluster
             bex = extract_data(regs, get_wh_image(rs.betas, j));
@@ -542,7 +551,13 @@ if do_parcel
 
         rname = ['region_objs_' parcel_type];
         if ~isfield(P, rname)
-            error('%s is not in %s; has c2a been run on the parcel-wise results?', rname, f_par);
+            % c2a v8.6+ keeps them in c2a_regions_<results file>
+            [f_parobj, par_how] = LaBGAScore_c2a_region_file(f_par);
+            if ~strcmp(par_how, 'missing'), Wp = whos('-file', f_parobj); else, Wp = struct('name', {}); end
+            if ~ismember(rname, {Wp.name})
+                error('%s is in neither %s nor %s; has c2a been run on the parcel-wise results?', rname, f_par, f_parobj);
+            end
+            P.(rname) = getfield(load(f_parobj, rname), rname);
         end
         regs = P.(rname){contrast_idx};
         if iscell(regs), regs = regs{j}; end

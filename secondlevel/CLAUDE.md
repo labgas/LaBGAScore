@@ -346,8 +346,18 @@ and read their outputs:
   therefore finds at most one of the two files, and before v2.0 the other branch reported "no saved
   results" and `return`ed — which in a script aborted the surviving branch too.
 - `LaBGAScore_secondlevel_extractclusters_sessions.m` is the **voxel-wise** counterpart, and reads
-  `c2a`'s output rather than `prep_3a`'s — `c2a` *appends* its region objects into the same
-  `regression_stats_and_maps_*.mat` that `prep_3a` wrote, so run it after `c2a`, not just `prep_3a`.
+  `c2a`'s output rather than `prep_3a`'s, so run it after `c2a`, not just `prep_3a`. Since c2a v8.6
+  (fork, 2026-12-03) the region objects are in their own `c2a_regions_<prep_3a results file>.mat`;
+  before that c2a *appended* them to prep_3a's `regression_stats_and_maps_*.mat`, which prep_3a
+  rewrites without `-append`, so every prep_3a rerun after c2a deleted them (2-3 October 2026: 7
+  models in 3 studies). `functions/LaBGAScore_c2a_region_file` finds whichever exists. Since v1.1
+  the CSV columns are `r<region_index>_<label>` (`functions/LaBGAScore_cluster_key`): the index is
+  the `region_index` column of c2a's printed tables, which sort rows alphabetically, so the old
+  label + repeat-counter names ('M1_R_4') could not be matched to a report row. A `_key.csv`
+  (index, label, size, peak/centre mm, statistic, source) and a `_regions.mat` (the objects used)
+  are written next to each CSV. A TFCE correction c2a did not report (c2a tables only the one named
+  in `tfce_correction`) is rebuilt as c2a would build it and its table printed in this script's
+  own report, which is then the reference for the index.
   It is not the same operation as the parcel script: a parcel is a column of `datmatrix`, whereas the
   saved region objects carry geometry and statistic only (`dat` and `all_data` arrive `0×0`, because
   `c2a` builds them from thresholded statistic images, which have no subject dimension). Values are

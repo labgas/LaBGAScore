@@ -11,9 +11,10 @@
 %
 % Run it after BOTH prep_3a_run_second_level_regression_and_save.m AND
 % c2a_second_level_regression.m: the clusters are written by c2a, not prep_3a.
-% c2a APPENDS its region objects into the same
-% regression_stats_and_maps_<...>.mat that prep_3a wrote, so both the fit and
-% the clusters come from one file.
+% Since c2a v8.6 the region objects are in c2a_regions_<prep_3a results
+% file>.mat; older c2a versions appended them to prep_3a's
+% regression_stats_and_maps_<...>.mat, where any later prep_3a run deleted
+% them. LaBGAScore_c2a_region_file finds whichever exists.
 %
 %
 % *WHY THIS IS NOT THE SAME OPERATION AS extractparcels*
@@ -54,6 +55,11 @@
 % * results_table_cluster   one row per subject per session, one column per
 %                           cluster, plus PPID, group, session and session_name.
 %                           Also written to resultsdir as .csv.
+%                           Columns are r<index>_<label>: <index> is the
+%                           region_index column of c2a's printed region tables.
+% * <csv>_key.csv           one row per cluster column: region_index, label,
+%                           size, peak and centre (mm), peak statistic, source.
+% * <csv>_regions.mat       the region objects extracted from.
 %
 %
 % *THREE TRAPS, ALL OF WHICH FAIL SILENTLY*
@@ -103,9 +109,17 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_secondlevel_extractclusters_sessions.m          v1.0
+% LaBGAScore_secondlevel_extractclusters_sessions.m          v1.1
 %
-% last modified: 2026/09/29
+% v1.1 (2026-12-03): columns named r<region_index>_<label> instead of
+% label + a repeat counter ('M1_R_4'), which could not be matched to c2a's
+% alphabetically sorted tables; a key CSV and the region objects are written
+% next to the table; region objects read from c2a's own file (c2a v8.6).
+% A TFCE correction c2a did not report is rebuilt exactly as c2a builds the
+% one it does (extent threshold, atlas, LaBGAScore_region_table), and its
+% table is printed in this script's report as the reference for the index.
+%
+% last modified: 2026/12/03
 
 
 %% ========================================================================
@@ -178,7 +192,15 @@ if ~exist(f_reg,'file')
     error(['No voxel-wise results at %s.\nRun prep_3a and then c2a - the clusters ' ...
            'are written by c2a, not prep_3a.'], f_reg);
 end
-fprintf('reading clusters from %s\n', f_reg);
+% c2a v8.6+ keeps its region objects in c2a_regions_<results file>; older c2a
+% appended them to the results file itself, where a prep_3a rerun deletes them.
+[f_reg, reg_how] = LaBGAScore_c2a_region_file(f_reg);
+if strcmp(reg_how, 'missing')
+    error(['No region objects for this model: neither %s nor the prep_3a results file ' ...
+           'holds them. Rerun c2a. (Before c2a v8.6 they were appended to the results ' ...
+           'file, and any later prep_3a run deleted them.)'], f_reg);
+end
+fprintf('reading clusters from %s (%s)\n', f_reg, reg_how);
 
 V    = whos('-file', f_reg);
 have = @(n) any(strcmp({V.name}, n));
@@ -230,16 +252,39 @@ switch lower(cluster_type)
                 % Trap 2: the DEFAULT grouping is 'contiguous_regions', which is
                 % what c2a uses. Do not pass 'unique_mask_values'.
                 regs = region(img);
-                if ismember('autolabel_regions_using_atlas', methods('region'))
-                    try
-                        regs = autolabel_regions_using_atlas(regs);
-                    catch ME
-                        warning('%s', ['Could not autolabel the rebuilt regions (' ...
-                                ME.message '); names stay generic.']);
+                % Built exactly as c2a builds the correction it reports: the
+                % TFCE extent threshold, then LaBGAScore_region_table with the
+                % same atlas and granularity, which labels the clusters, splits
+                % them by sign and fixes their order. That table is printed
+                % here, so THIS report carries the region_index the CSV
+                % columns use - c2a printed none for this correction.
+                if ~isempty(regs) && exist('k_threshold_tfce','var') && ~isempty(k_threshold_tfce)
+                    regs(cat(1, regs.numVox) < k_threshold_tfce) = [];
+                end
+                if ~isempty(regs)
+                    [regs.Z_descrip] = deal('TFCE');
+                    atl = [];
+                    if exist('atlasname_glm','var') && ~isempty(atlasname_glm)
+                        if contains(atlasname_glm, '.mat')
+                            A = load(atlasname_glm);
+                            if isfield(A, 'combined_atlas'), atl = A.combined_atlas; else, fa = fieldnames(A); atl = A.(fa{1}); end
+                        else
+                            atl = load_atlas(atlasname_glm);
+                        end
+                        if exist('atlas_granularity','var') && ~isempty(atlas_granularity) && atlas_granularity ~= 1
+                            atl = downsample_parcellation(atl, ['labels_' num2str(atlas_granularity)]);
+                        end
                     end
+                    fprintf('\nTFCE %s clusters, labelled and ordered as c2a does; region_index = CSV column index\n', upper(want));
+                    if isempty(atl)
+                        [rpos, rneg] = LaBGAScore_region_table(regs);
+                    else
+                        [rpos, rneg] = LaBGAScore_region_table(regs, 'atlas_obj', atl);
+                    end
+                    regs = [rpos rneg];
                 end
             end
-            src = sprintf('%s (rebuilt, contiguous regions)', imgs_var);
+            src = sprintf('%s (rebuilt as c2a would; table printed in this report)', imgs_var);
         end
 
     otherwise
@@ -281,13 +326,23 @@ else
     % shorttitle - one anatomical label split into disjoint blobs - and unlike
     % parcels those are DISTINCT clusters that must all be kept, so they are
     % suffixed rather than deduplicated.
-    raw = {regs.shorttitle};
-    raw(cellfun(@isempty, raw)) = {'unlabeled'};
-    cluster_names = matlab.lang.makeUniqueStrings(matlab.lang.makeValidName(raw));
-    n_dup = numel(raw) - numel(unique(raw));
-    if n_dup > 0
-        fprintf('%d cluster(s) share a label with another; names suffixed to keep them distinct\n', n_dup);
+    % Columns are named r<index>_<label>, where <index> is the cluster's
+    % position in the region array. For c2a's stored regions that is the
+    % region_index column of c2a's printed tables, which sort rows
+    % alphabetically - so each column maps onto exactly one row of the html
+    % report. Several clusters routinely share a label (one anatomical label
+    % split into disjoint blobs); the index keeps them distinct. A key table
+    % (peak, centre, size, statistic, source) is written next to the CSV.
+    if contains(src, 'rebuilt')
+        src_kind = 'rebuilt here as c2a would; region_index = table printed in THIS script''s report';
+        fprintf(['\nNOTE: c2a reports only the TFCE correction named in tfce_correction, so it\n' ...
+                 'printed no table for these clusters. The table above, printed by this\n' ...
+                 'script, is the reference: its region_index is the CSV column index.\n\n']);
+    else
+        src_kind = 'c2a stored; region_index = c2a table region_index';
     end
+    [cluster_names, cluster_key] = LaBGAScore_cluster_key(regs, ...
+        'source', src_kind, 'source_file', f_reg, 'source_var', src);
 
     tabs = cell(1,nr_sess);
     for s = 1:nr_sess
@@ -337,6 +392,19 @@ if dosave && ~isempty(results_table_cluster)
                                  scaling_string, '_', results_suffix, '.csv']);
     writetable(results_table_cluster, fout);
     fprintf('wrote %s\n', fout);
+
+    % key: one row per column, mapping it to the c2a report (region_index,
+    % peak/centre coordinates, size, statistic) and to its source
+    fkey = strrep(fout, '.csv', '_key.csv');
+    writetable(cluster_key, fkey);
+    fprintf('wrote %s\n', fkey);
+
+    % the exact region objects extracted from, so the CSV stays traceable
+    % whatever later reruns do to c2a's or prep_3a's files
+    freg = strrep(fout, '.csv', '_regions.mat');
+    extracted_regions = regs; extracted_regions_source = f_reg; extracted_regions_var = src;
+    save(freg, 'extracted_regions', 'extracted_regions_source', 'extracted_regions_var', 'cluster_key');
+    fprintf('wrote %s\n', freg);
 
 end
 
