@@ -55,7 +55,7 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_secondlevel_roi_run_plot_PLSR_pipeline.m               v1.0
+% LaBGAScore_secondlevel_roi_run_plot_PLSR_pipeline.m               v1.1
 %
 % Derived from LaBGAScore_secondlevel_roi_run_plot_PLS_ENet_pipeline.m v1.4 by
 % swapping PLSDA_neuroimaging_pipeline for PLSR_neuroimaging_pipeline (and its
@@ -65,7 +65,11 @@
 % atlas handling, figure saving - is shared, so fixes to one usually belong in
 % the other as well.
 %
-% last modified: 2026/09/17
+% v1.1 (2026-12-03): features are taken from input_data{cons2analyze(x)},
+% not input_data{x}. Before, any cons2analyze other than 1:n ran on the wrong
+% condition/contrast table; each model now prints which table it uses.
+%
+% last modified: 2026/12/03
 
 
 %% ========================================================================
@@ -220,9 +224,26 @@ end
 
 % create cell arrays with X vars, and define single Y var
 
+% X_vars is filled by POSITION in cons2analyze, but input_data holds one table
+% per condition/contrast and must be indexed by the INDEX itself. Indexing it
+% by position (input_data{x}) silently ran every model on the first
+% cons2analyze-many tables: with cons2analyze = 5 the features came from
+% contrast 1, while the output folder still carried contrast 5's name
+% (proj_moodbugs_wp2 model_3, found 2026-12-03). Harmless only when
+% cons2analyze = 1:n.
+if any(cons2analyze > numel(input_data)) || any(cons2analyze < 1)
+    error('cons2analyze (%s) outside the %d tables in roi_means_table.', ...
+        mat2str(cons2analyze), numel(input_data));
+end
+switch mygroupnamefield
+    case 'conditions', con_labels = DAT.conditions;
+    case 'contrasts',  con_labels = DAT.contrastnames;
+end
 for x = 1:size(X_vars,2)
-    X_vars{x} = table2array(input_data{x}(:,varnames));
+    X_vars{x} = table2array(input_data{cons2analyze(x)}(:,varnames));
     p{x} = size(X_vars{x},2); % number of features
+    fprintf('model %d: features from %s %d, ''%s''\n', x, mygroupnamefield(1:end-1), ...
+        cons2analyze(x), con_labels{cons2analyze(x)});
 end
 
 Y_var = input_data{1}.(group_ID);
