@@ -146,13 +146,18 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_secondlevel_extract_direction.m          v1.1
+% LaBGAScore_secondlevel_extract_direction.m          v1.2
+%
+% v1.2 (2026-12-04): fix - the cluster branch used an undefined 'raw' for
+% the label column (left over from v1.0), so every cluster run since v1.1
+% errored; labels now come from LaBGAScore_cluster_key's key table. Run on
+% DISCOVERIE model_2h (11 FDR clusters, = c2a's region tables).
 %
 % v1.1 (2026-12-03): cluster columns named r<region_index>_<label>
 % (LaBGAScore_cluster_key), matching c2a's printed tables; c2a region
 % objects read from c2a_regions_<results file> (c2a v8.6), with fallback.
 %
-% last modified: 2026/12/03
+% last modified: 2026/12/04
 
 
 %% ========================================================================
@@ -494,7 +499,7 @@ if do_cluster
 
             % r<index>_<label>: <index> = region_index in c2a's printed tables
             % when the regions are c2a's own (see LaBGAScore_cluster_key)
-            names = LaBGAScore_cluster_key(regs);
+            [names, ckey] = LaBGAScore_cluster_key(regs);
 
             % Row alignment check 2 (note 3): OLS beta vs fitted betas over each cluster
             bex = extract_data(regs, get_wh_image(rs.betas, j));
@@ -507,7 +512,7 @@ if do_cluster
             % geometry and GLM statistic
             info = table();
             info.unit      = names(:);
-            info.label     = raw(:);
+            info.label     = ckey.label;
             info.nvox      = cat(1, regs.numVox);
             info.peak_mm   = arrayfun(@peak_string, regs(:), 'UniformOutput', false);
             info.mean_stat = arrayfun(@(r) mean(double(r.Z)), regs(:));
