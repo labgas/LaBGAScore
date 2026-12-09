@@ -10,6 +10,7 @@
 - [Set up QC and preprocessing pipeline](#set-up-qc-and-preprocessing-pipeline)
 - [Quality control](#quality-control)
 - [Preprocessing](#preprocessing)
+- [Choroid plexus segmentation with chp-seg (optional)](#choroid-plexus-segmentation-with-chp-seg-optional)
 - [Creating events.tsv files (and a phenotype file)](#creating-eventstsv-files-and-a-phenotype-file)
 - [Smoothing](#smoothing)
 - [Clean up sourcedata to save space (optional)](#clean-up-sourcedata-to-save-space-optional)
@@ -708,6 +709,27 @@ datalad save --to-git -m "add freesurfer license-file" license.txt
 datalad containers-add fmriprep --url https://datasets.datalad.org/repronim/containers/images/bids/bids-fmriprep--24.0.1.sing --call-fmt 'singularity run --cleanenv -B "$PWD,/data/singularity/:/data/singularity/" {img} {cmd} --fs-license-file "$PWD/{img_dspath}/license.txt"'
 ```
 
+### Add the chp-seg container to the pipeline subdataset (optional)
+
+**Only needed if you want to segment the choroid plexus from T1w images** in your dataset, with [chp_seg](https://github.com/Center-of-Imaging-Biomarker-Development/chp_seg). Skip this step otherwise.
+
+**NOTE:** unlike mriqc and fmriprep, chp-seg is not a BIDS app and is only distributed as a Docker image. Hence, we first convert it into a singularity image, and it needs its own `call-fmt` rather than our standard one. Why each part of that `call-fmt` is needed, a troubleshooting table, and a general recipe for adding any other Docker-only tool are in [this detailed guide](pipeline/LaBGAS_docker_to_datalad_container.md).
+
+**NOTE:** currently, only Lukas can run the `singularity build` command on our server; we are working with IT to solve this. Until then, ask Lukas to build the image for you.
+
+```bash
+cd /data/proj_<study>/pipeline
+singularity build chp_seg_1.0.2.sif docker://kilianhett/chp_seg:1.0.2
+datalad containers-add chp-seg -i chp_seg_1.0.2.sif \
+  --call-fmt 'mkdir -p "{{outputs[0]}}" && singularity exec --cleanenv --env PATH=/opt/ANTs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin --pwd /app -B "$PWD/{{inputs[0]}}:/data/in,$PWD/{{outputs[0]}}:/data/out,$PWD/BIDS/.git:/.git,/data/singularity/:/data/singularity/" {img} /usr/bin/python3 ./serialize_process {cmd}'
+cd /data/proj_<study>
+datalad save -m "add chp-seg 1.0.2 container to pipeline" pipeline
+```
+
+**NOTE:** always pin the version (`:1.0.2`) and put it in the file name; never use `:latest`. The image is ~7.6 GB, so the build takes a while.
+
+**IMPORTANT NOTE:** do not forget the `datalad save` in the superdataset, otherwise `containers-run` refuses to run with `run(impossible): ... clean dataset required`.
+
 ## Quality control
 
 ### 1. Create the mriqc subdataset
@@ -902,6 +924,29 @@ keeps in git proper rather than the annex, are real files and were unaffected.
 So the rule of thumb is: **if `ls -l` shows an `l` and a `../../..` target, you need
 `git annex fix` after moving it.** Check with `find <path> -xtype l` — it lists exactly the
 broken symlinks, and should return nothing once you are done.
+
+## Choroid plexus segmentation with chp-seg (optional)
+
+**Only needed if you want to segment the choroid plexus from T1w images**, and only after you have added the chp-seg container to your pipeline subdataset (see [above](#add-the-chp-seg-container-to-the-pipeline-subdataset-optional)). chp-seg only needs the T1w images in your BIDS subdataset, not the fmriprep output. It runs on CPU only and needs at least 6 GB RAM.
+
+Always run it from the root of your superdataset:
+
+```bash
+cd /data/proj_<study>
+datalad containers-run -n pipeline/chp-seg -m "chp-seg on sub-XXX ses-01" -i BIDS/sub-XXX/ses-01/anat -o derivatives/chp-seg "--sequence_type T1 --name_pattern T1w.nii"
+```
+
+**NOTE:** `-i` must be the **folder that contains the images** (the `anat` folder), not the image itself.
+
+**NOTE:** use `--name_pattern T1w.nii` and not just `T1w`, otherwise the `.json` sidecar and other files with `T1w` in their name also match.
+
+**NOTE:** on the very first run you will see `status(error): derivatives/chp-seg [File unknown to git]` before the command starts. This is harmless.
+
+The output, in `derivatives/chp-seg/<sub_ses_image name>/`, is the N4 bias-corrected T1w image in native space, the choroid plexus mask (`*_chp_mask.nii.gz`), and a pdf QA report. Check the QA report of every subject.
+
+To run all subjects and sessions in one go, use the loop in [section 4b of the detailed guide](pipeline/LaBGAS_docker_to_datalad_container.md#4b-all-subjects-and-sessions); it skips subjects that are already done and logs failures.
+
+**IMPORTANT NOTE:** if a run fails, datalad does not save anything. Remove the partial output (`rm -rf derivatives/chp-seg/sub-XXX_ses-01_T1w`) before you try again.
 
 ## Creating events.tsv files (and a phenotype file)
 
