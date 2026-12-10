@@ -722,13 +722,14 @@ cd /data/proj_<study>/pipeline
 singularity build chp_seg_1.0.2.sif docker://kilianhett/chp_seg:1.0.2
 datalad containers-add chp-seg -i chp_seg_1.0.2.sif \
   --call-fmt 'mkdir -p "{{outputs[0]}}" && singularity exec --cleanenv --env PATH=/opt/ANTs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin --pwd /app -B "$PWD/{{inputs[0]}}:/data/in,$PWD/{{outputs[0]}}:/data/out,$PWD/BIDS/.git:/.git,/data/singularity/:/data/singularity/" {img} /usr/bin/python3 ./serialize_process {cmd}'
+datalad save -m "add chp-seg 1.0.2 container to pipeline"
 cd /data/proj_<study>
-datalad save -m "add chp-seg 1.0.2 container to pipeline" pipeline
+datalad save -m "add chp-seg 1.0.2 container to pipeline"
 ```
 
 **NOTE:** always pin the version (`:1.0.2`) and put it in the file name; never use `:latest`. The image is ~7.6 GB, so the build takes a while.
 
-**IMPORTANT NOTE:** do not forget the `datalad save` in the superdataset, otherwise `containers-run` refuses to run with `run(impossible): ... clean dataset required`.
+**IMPORTANT NOTE:** `containers-add` does not save the image itself, so run `datalad save` twice, in the pipeline subdataset and in the superdataset; otherwise `containers-run` refuses to run with `run(impossible): ... clean dataset required`.
 
 ## Quality control
 

@@ -99,20 +99,21 @@ The chp_seg README shows that the tool:
 
 ## 3. Register the image with datalad containers-add
 
-Run `containers-add` **inside the `pipeline` subdataset**, then save the new state of `pipeline` in the superdataset:
+Run `containers-add` **inside the `pipeline` subdataset**, then `datalad save` twice: in `pipeline` (to track the image itself, which `containers-add -i` does not save) and in the superdataset:
 
 ```bash
 cd /data/proj_<study>/pipeline
 datalad containers-add chp-seg -i chp_seg_1.0.2.sif \
   --call-fmt 'mkdir -p "{{outputs[0]}}" && singularity exec --cleanenv --env PATH=/opt/ANTs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin --pwd /app -B "$PWD/{{inputs[0]}}:/data/in,$PWD/{{outputs[0]}}:/data/out,$PWD/BIDS/.git:/.git,/data/singularity/:/data/singularity/" {img} /usr/bin/python3 ./serialize_process {cmd}'
+datalad save -m "add chp-seg 1.0.2 container to pipeline"
 
 cd /data/proj_<study>
-datalad save -m "add chp-seg 1.0.2 container to pipeline" pipeline
+datalad save -m "add chp-seg 1.0.2 container to pipeline"
 ```
 
-**IMPORTANT NOTE:** if you forget the `datalad save` in the superdataset, `containers-run` will refuse to run with `run(impossible): ... clean dataset required`.
+**IMPORTANT NOTE:** if you forget either `datalad save`, `containers-run` will refuse to run with `run(impossible): ... clean dataset required`.
 
-**NOTE:** to change the `call-fmt` of a container you already added, rerun the same command with `--update`, and save the superdataset again.
+**NOTE:** to change the `call-fmt` of a container you already added, rerun the same command with `--update`, and save both again.
 
 ### 3a. What each part of the call-fmt does, and why
 
@@ -246,7 +247,7 @@ These are all the errors we hit while setting up chp-seg, in the order we hit th
 |---|---|---|
 | `/bin/sh: 1: Syntax error: end of file unexpected` | the command string contained `<` or `>` (e.g. a placeholder like `<input/output flags>` copied literally), which the shell reads as redirection | remove placeholder text from the `containers-run` command |
 | `No runscript found in container, executing /bin/sh` followed by `/bin/sh: 0: Illegal option --` | `singularity run` did not start the tool, so the tool's arguments went to `/bin/sh` | use `singularity exec` and start the tool explicitly ([2a](#2a-check-the-runscript-entrypoint)) |
-| `run(impossible): ... clean dataset required` | `containers-add` changed the `pipeline` subdataset, but the superdataset has not saved that change | `datalad save -m "..." pipeline` from the superdataset root |
+| `run(impossible): ... clean dataset required` | the image or the `containers-add` change is not saved in `pipeline`, or the superdataset has not saved the new state of `pipeline` | `datalad save -m "..."` in `pipeline`, then in the superdataset root |
 | `FATAL: stat /app/serial_process: no such file or directory` | typo in the chp_seg README | the entrypoint is `/app/serialize_process` ([2b](#2b-look-at-the-files-inside-the-image)) |
 | `./serialize_process: line 4: import: command not found` | the script was started with `bash`, but it is a Python script | start it with the interpreter from its `#!` line ([2c](#2c-check-the-interpreter-of-the-entrypoint-script)) |
 | `FATAL: stat /app/venv/bin/python: no such file or directory` | the `venv` in the image has no Python executable | use `/usr/bin/python3` |
