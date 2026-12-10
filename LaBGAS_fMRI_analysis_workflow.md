@@ -715,6 +715,8 @@ datalad containers-add fmriprep --url https://datasets.datalad.org/repronim/cont
 
 **NOTE:** unlike mriqc and fmriprep, chp-seg is not a BIDS app and is only distributed as a Docker image. Hence, we first convert it into a singularity image, and it needs its own `call-fmt` rather than our standard one. Why each part of that `call-fmt` is needed, a troubleshooting table, and a general recipe for adding any other Docker-only tool are in [this detailed guide](pipeline/LaBGAS_docker_to_datalad_container.md).
 
+**NOTE:** only Lukas and Melina can run the `singularity build` command on our server, so ask one of them to build the image for you.
+
 ```bash
 cd /data/proj_<study>/pipeline
 singularity build chp_seg_1.0.2.sif docker://kilianhett/chp_seg:1.0.2
