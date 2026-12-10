@@ -177,6 +177,18 @@ second-level record from 1639 rows to 552 and removed BrainSpace, gift, cocoanCO
 ExploreASL and others that nothing here calls. See `clean/README_provenance.md` — do not
 relax these without re-checking the negative controls documented there.
 
+**Variable detection is the other half, and had a gap until dep_map v1.1 (2026-12-10).**
+A name the file assigns to is a variable, not a call, but the assignment regex only
+read the name at the start of a line. A variable assigned only as a second statement
+(`n_vox = zeros(k,1); vol = nan(k,1);`, `if c, vol(i) = x; end`) was therefore
+resolved as a call: `LaBGAScore_cluster_key` showed a false spm12 dependency via
+MarsBaR's `@maroi_image/vol`. v1.1 also reads names after `;` and `,`. Regenerating
+both repos with it removed only that edge, so no genuine call was dropped. The control is
+`clean/checker_positive_controls/run_dep_map_control.m` (MATLAB, not part of
+`run_controls.sh`): run it after any change to the assignment regexes, then regenerate
+and diff `dependencies.tsv` on (Caller, Callee, Repo). Any edge that disappears must
+turn out to be a variable.
+
 **Per-project state now lives with each project.** Every study superdataset has
 its own `CLAUDE.md` at the root, written 2026-10-08, carrying the measured
 subdataset table, the model inventory, what belongs on GIN, and the open items:
