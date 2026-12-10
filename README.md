@@ -257,7 +257,7 @@ LaBGAScore_check_display        % what can this session produce, and what to cha
 ```
 
 Recommended settings per screen size are in
-[`LaBGAS_fMRI_analysis_workflow.md`](LaBGAS_fMRI_analysis_workflow.md#2-set-up-your-x2go-display-for-publishing-figures).
+[`LaBGAS_fMRI_analysis_workflow.md`](LaBGAS_fMRI_analysis_workflow.md#2b-setting-up-x2go-if-you-want-higher-resolution-figures).
 
 > **Run [`clean/labgascore_prov_protect_reflogs.sh`](clean/labgascore_prov_protect_reflogs.sh)
 > once per machine.** Git prunes reflogs after 90 days by default, silently. The reflog is
