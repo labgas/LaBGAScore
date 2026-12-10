@@ -58,7 +58,8 @@ function DEP = LaBGAScore_dep_map(target, varargin)
 % * toolbox      resolves inside matlabroot, i.e. MathWorks code
 %
 % Call names are identified as mtree ID nodes minus names that the source
-% assigns to (regex over assignment left-hand sides, for-loop variables and
+% assigns to (regex over assignment left-hand sides, including a second
+% statement after ';' or ',' on the same line, for-loop variables and
 % function declaration arguments). A variable that shadows a function name
 % and is never assigned in the same file can still produce a false edge.
 %
@@ -75,9 +76,10 @@ function DEP = LaBGAScore_dep_map(target, varargin)
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_dep_map.m         v1.0
+% LaBGAScore_dep_map.m         v1.1
 %
-% last modified: 2026/08/31
+% last modified: 2026/12/10
+% v1.1: also detect assignments after ';' or ',' on a line (false edges)
 %
 %
 %% PARSE OPTIONS
@@ -646,6 +648,18 @@ lines = lines(~startsWith(strtrim(lines),'%'));
 tok = regexp(lines, '^\s*([A-Za-z]\w*)\s*[\(\{\.]?[^=]*=(?![=])', 'tokens');
 for k = 1:numel(tok)
     if ~isempty(tok{k}), assigned(end+1,1) = string(tok{k}{1}); end %#ok<AGROW>
+end
+
+% ... and the same after a ';' or ',' on the line: "a = 1; vol = nan(k,1);"
+% or "if c, vol(i) = x; end". Until v1.1 only the line-initial name was read,
+% so such a variable was resolved as a call (LaBGAScore_cluster_key's vol ->
+% MarsBaR's @maroi_image/vol in spm12). Comparison operators (~= <= >=) are
+% not assignments. Control: checker_positive_controls/run_dep_map_control.m.
+tok = regexp(lines, '[;,]\s*([A-Za-z]\w*)\s*[\(\{\.]?[^=;]*(?<![~<>])=(?![=])', 'tokens');
+for k = 1:numel(tok)
+    for m = 1:numel(tok{k})
+        assigned(end+1,1) = string(tok{k}{m}{1}); %#ok<AGROW>
+    end
 end
 
 % multiple assignment:  [a, b, ~] = ...

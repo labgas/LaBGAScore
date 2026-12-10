@@ -3,7 +3,7 @@
 > **Generated file — do not edit.** Regenerate with
 > `LaBGAScore_dep_report('/data/master_github_repos/LaBGAScore')`
 > (see `clean/LaBGAScore_dep_report.m` in LaBGAScore).
-> Generated 2026-12-03 by MATLAB 2021a.
+> Generated 2026-12-10 by MATLAB 2021a.
 
 This document records which **external** functions each file calls and which
 repository those live in. Calls that resolve back into this repository, and
@@ -50,10 +50,12 @@ than guessed:
 | `LaBGAScore_run_reports` | clean | — | 0 | 0 |
 | `LaBGAScore_smart_parallel_pool_setup` | clean | — | 0 | 0 |
 | `LaBGAScore_stats_rederive_storey_q` | clean | — | 0 | 0 |
+| `control_dep_map_inline_assign` | clean | — | 0 | 0 |
 | `control_mvpa_reg_cov_permutation` | clean | CanlabCore | 3 | 2 |
 | `control_set_after_use` | clean | — | 0 | 0 |
 | `control_use_before_def` | clean | — | 0 | 0 |
 | `control_use_before_def_guard` | clean | — | 0 | 0 |
+| `run_dep_map_control` | clean | — | 0 | 0 |
 | `LaBGAScore_cosmomvpa_searchlight_rsa` | cosmomvpa | CANlab_help_examples, CanlabCore, CoSMoMVPA | 25 | 1 |
 | `LaBGAScore_decoding_SVM_between_subjects` | decoding_toolbox | CANlab_help_examples, CanlabCore, ComBatHarmonization, spm12 | 9 | 1 |
 | `LaBGAScore_decoding_template_xclass_acc` | decoding_toolbox | CANlab_help_examples, CanlabCore, spm12 | 12 | 4 |
@@ -138,13 +140,15 @@ than guessed:
 | `LaBGAScore_prep_s2_smooth_multisess` | prep | spm12 | 2 | 1 |
 | `ENet_neuroimaging_pipeline` | secondlevel | CanlabCore | 1 | 0 |
 | `LaBGAScore_blob_montage` | secondlevel | CanlabCore | 3 | 0 |
+| `LaBGAScore_c2a_region_file` | secondlevel | — | 0 | 0 |
+| `LaBGAScore_cluster_key` | secondlevel | — | 0 | 0 |
 | `LaBGAScore_pdm_report` | secondlevel | — | 0 | 0 |
 | `LaBGAScore_pdm_report_image` | secondlevel | CanlabCore | 2 | 0 |
 | `LaBGAScore_region_table` | secondlevel | CanlabCore | 6 | 0 |
 | `LaBGAScore_region_table_safe` | secondlevel | — | 0 | 0 |
 | `LaBGAScore_secondlevel_MS_mat_pipeline` | secondlevel | spm12 | 1 | 0 |
 | `LaBGAScore_secondlevel_extract_direction` | secondlevel | CANlab_help_examples, CanlabCore | 9 | 1 |
-| `LaBGAScore_secondlevel_extractclusters_sessions` | secondlevel | CANlab_help_examples, CanlabCore | 4 | 0 |
+| `LaBGAScore_secondlevel_extractclusters_sessions` | secondlevel | CANlab_help_examples, CanlabCore | 5 | 0 |
 | `LaBGAScore_secondlevel_extractparcels_sessions` | secondlevel | CANlab_help_examples, CanlabCore | 3 | 0 |
 | `LaBGAScore_secondlevel_mvpa_beta_maps_conn` | secondlevel | CanlabCore, ooFmriDataObjML | 18 | 18 |
 | `LaBGAScore_secondlevel_ooFmriDataObjML_example` | secondlevel | CanlabCore, ooFmriDataObjML | 10 | 2 |
@@ -205,7 +209,7 @@ than guessed:
 
 | Repository | Call edges | Distinct functions |
 |---|---:|---:|
-| CanlabCore | 749 | 73 |
+| CanlabCore | 750 | 73 |
 | spm12 | 208 | 33 |
 | ooFmriDataObjML | 18 | 11 |
 | osprey | 16 | 8 |
@@ -359,6 +363,12 @@ No external dependencies.
 
 No external dependencies.
 
+### `control_dep_map_inline_assign`
+
+`clean/checker_positive_controls/control_dep_map_inline_assign.m`
+
+No external dependencies.
+
 ### `control_mvpa_reg_cov_permutation`
 
 `clean/checker_positive_controls/control_mvpa_reg_cov_permutation.m`
@@ -384,6 +394,12 @@ No external dependencies.
 ### `control_use_before_def_guard`
 
 `clean/checker_positive_controls/control_use_before_def_guard.m`
+
+No external dependencies.
+
+### `run_dep_map_control`
+
+`clean/checker_positive_controls/run_dep_map_control.m`
 
 No external dependencies.
 
@@ -1232,6 +1248,18 @@ No external dependencies.
 - `canlab_results_fmridisplay`
 - `title_montage` *(@fmridisplay)*
 
+### `LaBGAScore_c2a_region_file`
+
+`secondlevel/functions/LaBGAScore_c2a_region_file.m`
+
+No external dependencies.
+
+### `LaBGAScore_cluster_key`
+
+`secondlevel/functions/LaBGAScore_cluster_key.m`
+
+No external dependencies.
+
 ### `LaBGAScore_pdm_report`
 
 `secondlevel/functions/LaBGAScore_pdm_report.m`
@@ -1303,8 +1331,9 @@ No external dependencies.
 
 **CanlabCore**
 
-- `autolabel_regions_using_atlas` *(@region)*
+- `downsample_parcellation` *(@atlas)*
 - `extract_data` *(@atlas)* — `ambiguous_within_repo`, 2 candidates
+- `load_atlas`
 - `region` *(@region)*
 
 ### `LaBGAScore_secondlevel_extractparcels_sessions`

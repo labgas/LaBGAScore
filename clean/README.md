@@ -51,10 +51,19 @@ control files — two for `use_before_def.py`, one per guard spelling, and one f
 control(s) and ignores the other's. (`control_mvpa_reg_cov_permutation.m` also
 lives there but is a different animal: a runnable statistical control for
 `prep_3a`'s permutation block, not a checker control. Both checkers scan it and
-neither should flag it, which is why the runner reports four scripts.) **`checkcode` reports zero messages on any
+neither should flag it. The same goes for the dependency-tooling control below, so the runner reports six scripts.) **`checkcode` reports zero messages on any
 control file** — measured, not assumed, which is exactly why these exist
 alongside it. If a change to a checker makes its control pass, the checker is
 broken.
+
+`run_dep_map_control.m` (MATLAB, not run by `run_controls.sh`) checks
+`LaBGAScore_dep_map`'s variable detection against
+`control_dep_map_inline_assign.m`, where `vol` is a local variable assigned only
+after `;` or `,` on a line. Before dep_map v1.1 (2026-12-10) it was reported as
+a call into spm12 (MarsBaR's `@maroi_image/vol`); that false edge reached
+`LaBGAScore_cluster_key` in `DEPENDENCIES.md`. Run it after any change to the
+assignment regexes, then regenerate and diff the dependency files: an edge that
+disappears must turn out to be a variable.
 
 **Why `use_before_def.py` needs two controls.** Until 2026-10-05 it built its
 set of option-ish names from bare `name = value` assignments only. The templates
