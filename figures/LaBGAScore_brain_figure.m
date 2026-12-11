@@ -184,9 +184,11 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %               and the colorbar becomes two bars on one value axis,
 %               'significant' above 'not significant'; the significant bar
 %               shows only the sign(s) that have significant voxels.
-%               A colorbar side without significant voxels is cut at the
-%               most extreme observed value of that sign, rather than
-%               mirroring the other side.
+%               A colorbar side without significant voxels ends at the
+%               99th percentile of that sign's |values| ('<=' / '>=' when
+%               some lie beyond), and the pale colours are clipped there on
+%               the unchanged scale, rather than mirroring the other side or
+%               stretching to a few outliers.
 % 'sig_threshold'  the |value| where significance starts, marked on the
 %               colorbar (e.g. the TFCE FWE cut-off). Default: the smallest
 %               |value| among the significant voxels, if no non-significant
@@ -415,9 +417,20 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_brain_figure.m         v1.3
+% LaBGAScore_brain_figure.m         v1.3.1
 %
 % last modified: 2026/12/11
+%
+% v1.3.1: Fix: layers drawn on the fsLR surfaces (every 'surfaces' panel)
+%       ignored the figure's colour range. CANlab's addblobs keeps an
+%       explicit 'cmaprange' only when the same call draws a montage, and
+%       recomputes it from the data otherwise, so the surfaces disagreed
+%       with the slices and the colorbar (weak negative TFCE, -2 to -15 on a
+%       +/-247 scale, came out saturated blue). Surface layers are now
+%       registered without drawing, given the explicit range, then drawn.
+%       A colorbar side without significant voxels ends at the 99th
+%       percentile of its |values| (was: the observed extreme), with the
+%       pale colours clipped there on the same scale.
 %
 % v1.3: 'unthresholded_outline' gives the pale and the significant layer
 %       their own colour scales (0 to threshold, threshold to maximum), so
@@ -1266,14 +1279,35 @@ if ~isempty(C.pale) && dual
     [C.pale.key_lim, C.pale.ticks, C.pale.ticklabels] = trim_key(C.pale.ticks, C.pale.ticklabels, pl);
 end
 if ~isempty(C.pale)
-    % a side with no significant voxel ends at its most extreme observed value,
-    % not at the far end of a significant arm nothing reaches
+    % a side with no significant voxel ends at the 99th percentile of its
+    % |values| ('<=' / '>=' when some lie beyond), not at the far end of a
+    % significant arm nothing reaches, nor at a handful of outliers: MoodBugs'
+    % negative TFCE side reached -215 while 99% of it lay above -66, so the
+    % key promised blue the figure did not show. The pale colours are clipped
+    % at the same value, on the unchanged scale.
     C.sig_sign = [any(sv < 0) any(sv > 0)];
+    nva = nonsig_values(map, sigmap);
+    if isempty(nva), nva = vals; end
+    cut = [obs(1) obs(2)];
+    for s = 1:2
+        side = nva(sign(nva) == 2 * s - 3);
+        if ~C.sig_sign(s) && ~isempty(side)
+            cut(s) = (2 * s - 3) * robust_max(abs(side));
+            C.pale = clip_pale_arm(C.pale, s, cut(s));
+        end
+    end
     if ~dual
         lo = min(0, C.range(1)); hi = C.range(end);
-        if ~C.sig_sign(1) && lo < 0, lo = max(lo, obs(1)); end
-        if ~C.sig_sign(2) && hi > 0, hi = min(hi, obs(2)); end
+        if ~C.sig_sign(1) && lo < 0, lo = max(lo, cut(1)); end
+        if ~C.sig_sign(2) && hi > 0, hi = min(hi, cut(2)); end
         [C.key_lim, C.ticks, C.ticklabels] = trim_key(C.ticks, C.ticklabels, [lo hi]);
+        C.ticklabels = mark_cut(C.ticks, C.ticklabels, cut, obs, ~C.sig_sign);
+    else
+        pl = C.pale.key_lim;
+        if ~C.sig_sign(1), pl(1) = max(pl(1), cut(1)); end
+        if ~C.sig_sign(2), pl(2) = min(pl(2), cut(2)); end
+        [C.pale.key_lim, C.pale.ticks, C.pale.ticklabels] = trim_key(C.pale.ticks, C.pale.ticklabels, pl);
+        C.pale.ticklabels = mark_cut(C.pale.ticks, C.pale.ticklabels, cut, obs, ~C.sig_sign);
     end
 end
 
@@ -1382,6 +1416,40 @@ if isempty(Q.mincolor)
 end
 if isempty(Q.maxcolor), Q.maxcolor = [1 1 0]; end
 if isempty(Q.unthresholded_alpha), Q.unthresholded_alpha = 0.70; end
+
+end
+
+
+function P = clip_pale_arm(P, s, cut)
+% Clip one arm of the pale split scale at cut (s = 1 negative, 2 positive):
+% the arm now runs from 0 to cut, ending in the colour the unclipped scale
+% has at cut, so equal colours still mean equal values on both sides.
+
+if isempty(P) || numel(P.range) ~= 2 || ~any(strcmp(P.args, 'splitcolor')), return, end
+top = P.range(s);                                    % -top (s = 1) or top (s = 2)
+if abs(cut) >= abs(top), return, end
+k = find(strcmp(P.args, 'splitcolor'), 1);
+psc = P.args{k + 1};
+w = find(strcmp(P.args, 'cmaprange'), 1);
+pr = P.args{w + 1};
+cend = P.cmap.map(cut);
+if s == 1, psc{1} = cend; pr(1) = cut; else, psc{4} = cend; pr(4) = cut; end
+P.args{k + 1} = psc;
+P.args{w + 1} = pr;
+P.cmap = canlab_colormap.split(psc{1}, psc{2}, psc{3}, psc{4}, pr);
+
+end
+
+
+function l = mark_cut(t, l, cut, obs, sides)
+% '\leq' / '\geq' on a side's robust end when observed values lie beyond it.
+
+for s = find(sides)
+    k = find(abs(t - cut(s)) < 1e-9 * max(1, abs(cut(s))), 1);
+    if isempty(k) || abs(obs(s)) <= abs(cut(s)) + 1e-9 * max(1, abs(cut(s))), continue, end
+    if s == 1, pre = '\leq'; else, pre = '\geq'; end
+    if ~startsWith(l{k}, pre), l{k} = [pre l{k}]; end
+end
 
 end
 
@@ -3323,7 +3391,9 @@ for i = 1:numel(pn.layers)
     mont = pn.montages;
     smni = pn.surf_mni;
     if L.montage_only, smni = []; end
-    if ~isempty(mont) || ~isempty(smni)
+    if isempty(mont) && ~isempty(smni)
+        o = add_surface_layer(o, src, L.args, smni, {});   % no montage: keep the explicit range
+    elseif ~isempty(mont) || ~isempty(smni)
         % an EMPTY wh_surfaces means ALL surfaces to addblobs, which painted a
         % slice panel's layers (outlines included, as black) onto every surface
         if isempty(smni), sel = {'no_surface'}; else, sel = {'wh_surfaces', smni}; end
@@ -3336,10 +3406,31 @@ for i = 1:numel(pn.layers)
             Lproj = proj; Ldepths = depths;
         end
         for d = 1:numel(Ldepths)
-            o = addblobs(o, src, L.args{:}, 'wh_montages', [], 'wh_surfaces', pn.surf_fslr, Lproj{:}, Ldepths{d}{:}, 'noverbose');
+            o = add_surface_layer(o, src, L.args, pn.surf_fslr, [Lproj, Ldepths{d}]);
         end
     end
 end
+
+end
+
+
+function o = add_surface_layer(o, src, args, wh, proj)
+% A surface-only addblobs call. CANlab's addblobs stores an explicit
+% 'cmaprange' on the layer only when it also draws a montage; without one it
+% recomputes the range from the data (canlab_default_cmaprange), so the
+% surfaces ignored the figure's colour scale: e.g. weak negative TFCE values
+% (-2 to -15 on a +/-247 scale) came out saturated blue on the surfaces while
+% the slices and the colorbar showed them near grey. Register the layer
+% without drawing, put the explicit range back, then draw it.
+
+o = addblobs(o, src, args{:}, 'wh_montages', [], 'wh_surfaces', wh, proj{:}, 'no_surface', 'noverbose');
+k = numel(o.activation_maps);
+ra = o.activation_maps{k}.render_args;
+ra(strcmp(ra, 'no_surface')) = [];
+o.activation_maps{k}.render_args = ra;
+w = find(strcmp(args, 'cmaprange'), 1);
+if ~isempty(w), o.activation_maps{k}.cmaprange = args{w + 1}; end
+o = render_layer_surfaces(o, k, wh);
 
 end
 

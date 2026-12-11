@@ -159,9 +159,12 @@ with them.
     would imply a cut-off on t that does not exist. The significant bar shows
     only the sign(s) with significant voxels. Do not pass the TFCE
     `'sig_threshold'` with a t map.
-  - **A colorbar side without significant voxels is cut** at the most extreme
-    observed value of that sign (e.g. −215 … 0 … 247 for a TFCE map with only
-    positive clusters), instead of mirroring the other side.
+  - **A colorbar side without significant voxels is cut** at the 99th
+    percentile of that sign's |values|, marked `≤` / `≥` when some lie beyond,
+    and the pale colours are clipped there on the same scale (v1.3.1), instead
+    of mirroring the other side or stretching to a few outliers. On MoodBugs
+    TFCE (positive clusters only) the negative side reached −215 but 99% of it
+    lay above −66: the key is now `≤−66.5` … 0 … 247, `≥276`.
   - **Keep the negative side**, even when nothing negative survives: it is drawn
     pale, and a zeroed negative side shows as grey holes on the surfaces. A
     two-sided result then gets both arms in full colour automatically.
@@ -293,7 +296,7 @@ file written. Use it for the figure legend and the methods section.
 Made by [`LaBGAScore_brain_figure_example.m`](LaBGAScore_brain_figure_example.m) on
 CanlabCore's `emotionreg` sample (30 participants, one-sample t-test), headless,
 2026-11-27 (section 11d re-rendered 2026-11-30, sections 4 and 16 on v1.3
-on 2026-12-11); the number is the example
+and sections 7, 8 and 16 on v1.3.1 on 2026-12-11); the number is the example
 section with the call. The copies here are all downscaled by the same factor,
 to about 165 dpi (1200 px for a 183 mm double-column figure, 584 px for an
 89 mm single-column one), so text compares across them as it would in print -
@@ -401,6 +404,15 @@ Each of these was checked on the LaBGAS server (MATLAB R2021a, CanlabCore of
   calls.** `render_on_surface` switches projection off for the WHOLE call as soon
   as one surface lacks a left/right tag - which every cutaway and subcortical
   patch does.
+- **Surface-only layers get the figure's colour range back (v1.3.1).** CANlab's
+  `addblobs` keeps an explicit `'cmaprange'` on a layer only when the same call
+  draws a montage; a surface-only call recomputes the range from the data
+  (`canlab_default_cmaprange`), so every fsLR surface was coloured on its own
+  scale, not the colorbar's. Found on MoodBugs TFCE: negative values of −2 to
+  −15 on a ±247 scale were near grey on the slices but saturated blue on the
+  surfaces (a constant −10 test map showed the same). The function now registers
+  the layer with `'no_surface'`, sets the range, and draws it with
+  `render_layer_surfaces`.
 - **Export uses `print`, not `exportgraphics`.** `exportgraphics` crops to the
   content: a 183 mm figure at 200 dpi came out 1362 x 242 px instead of
   1441 x 303. `print` with a fixed paper size gives the exact width a journal
@@ -536,6 +548,17 @@ What was run, on the LaBGAS server (MATLAB R2021a), 2026-11-26/27:
   - raincloud y labels keep a parenthesised part whole ('superior premotor R' /
     '(pre - post)' instead of '... R (pre -' / 'post)'), checked on MoodBugs
     Fig 5b; the example's 11e labels are unchanged.
+
+- **v1.3.1 (2026-12-11), headless**: on MoodBugs WP2 model_3 Fig 5, a test map
+  with every negative voxel set to −10 rendered near grey on the slices and
+  saturated blue on the surfaces before the fix, near grey on both after;
+  the real TFCE figure changed on its surfaces only (2.8% of pixels), panel b
+  (no surfaces) not at all. The negative key side is now `≤−66.5` (99th
+  percentile) instead of −215, and on the TFCE-masked t map `≤−2.28` instead of
+  mirroring +2.83. The example script: all 21 files, no error; sections 7, 8
+  (MNI surfaces without a montage, the cutaway) and 16 changed on their
+  surfaces only - less saturated, now on the colorbar's scale - and the other
+  17 are pixel-identical to the previous run.
 
 Not tested: the `vector` pdf/svg route headless, `'surface', 'flat'`, and the
 `full hcp` / `full2` / `compact3` presets.
