@@ -110,8 +110,17 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %               maximum, the threshold as the minimum), recorded in
 %               info.cmaprange. FIX THIS across figures that are compared.
 % 'splitcolor'  {minneg maxneg minpos maxpos}, default CANlab hot/cool
-%               {[0 0 1] [0 1 1] [1 .5 0] [1 1 0]}
-% 'mincolor' / 'maxcolor'   ramp end colours (default red -> yellow)
+%               {[0 0 1] [0 1 1] [1 .5 0] [1 1 0]}. TFCE maps (colorbar
+%               label or statistic_image .type containing 'TFCE') default
+%               to {[0 1 1] [0 0 .55] [.55 0 0] [1 1 0]}: dark red ->
+%               yellow positive, dark blue -> cyan negative. Other maps in
+%               style 'unthresholded_outline' default to {[0 1 1] [0 .2 .8]
+%               [.8 .3 0] [1 1 0]}: dark orange -> yellow, dark blue ->
+%               cyan, so the start of the significant scale stands out
+%               from the pale layer.
+% 'mincolor' / 'maxcolor'   ramp end colours (default red -> yellow; TFCE
+%               maps dark red [.55 0 0] -> yellow; other maps in style
+%               'unthresholded_outline' dark orange [.8 .3 0] -> yellow)
 % 'colormap'    for 'lut': a colormap name ('canlabCmap', 'parula', ...)
 %               or an n x 3 matrix. Default canlabCmap.
 % 'color'       for 'solid' (default [1 0 0])
@@ -148,7 +157,46 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %               ({.05, 'fdr'}), or a thresholded statistic_image, region or
 %               mask whose voxels count as significant (e.g. bootstrapped
 %               SVM weights, which carry no p-values of their own)
-% 'unthresholded_alpha'  opacity of the pale layer (default 0.35)
+% 'unthresholded_alpha'  opacity of the pale layer (default 0.70)
+% 'unthresholded_render'  how the pale (non-significant) layer is drawn:
+%               'transparent' (default): see-through, so the anatomy shows,
+%               but its colours depend on what is underneath and so differ
+%               between slices (template) and surfaces (grey shading);
+%               'opaque': solid light colours, identical on slices and
+%               surfaces and exactly as in the colorbar.
+%               Either way the two layers have their own scales: the pale
+%               layer runs from 0 (light grey) to the significance threshold
+%               (a light version of the colour the significant scale starts
+%               with), the significant layer from the threshold to the 95th
+%               percentile of the significant |values| in full colour
+%               (marked '>=' on the colorbar when values lie beyond), and
+%               one colorbar shows both, with the threshold marked. Negative
+%               values get the negative arm of 'splitcolor', positive-only
+%               maps a single ramp; leave the negative side in (pale) rather
+%               than zeroing it, or it shows as holes on the surfaces.
+%               When the VALUE does not define significance - t with TFCE
+%               or bootstrap significance, where non-significant voxels
+%               reach higher |t| than the weakest significant one - and no
+%               'sig_threshold' is given, each layer gets its own range
+%               instead: pale 0 to the 99th percentile of the non-
+%               significant |values|, significant from the 5th to the 95th
+%               percentile of the significant ones ('cmaprange' overrides),
+%               and the colorbar becomes two bars on one value axis,
+%               'significant' above 'not significant'; the significant bar
+%               shows only the sign(s) that have significant voxels.
+%               A colorbar side without significant voxels is cut at the
+%               most extreme observed value of that sign, rather than
+%               mirroring the other side.
+% 'sig_threshold'  the |value| where significance starts, marked on the
+%               colorbar (e.g. the TFCE FWE cut-off). Default: the smallest
+%               |value| among the significant voxels, if no non-significant
+%               voxel exceeds it (otherwise the two-bar key above). Pass it
+%               only for the statistic significance was decided on.
+% 'unthresholded_colors'  the pale layer's own colours, overriding the light
+%               versions of the full-colour scale: {at 0, at threshold} for a
+%               positive-only (ramp) map, {at -threshold, at 0, at 0, at
+%               threshold} for a signed (split) map. A different hue or
+%               lightness from the significant colours raises the contrast.
 % 'outline_color' / 'outline_width'  (default black, 0.5 pt)
 % 'thresholds'  multi-threshold layers, lenient first, e.g.
 %               {{.01, 'unc'}, {.05, 'fdr'}} - each level gets its own
@@ -170,6 +218,22 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 % 'brain_outline'  outline of the brain mask on every slice (default false)
 %
 % SURFACES
+% 'surface_interp'  volume-to-surface sampling, 'linear' (default) or
+%               'nearest'. Linear averages a blob's values with the zeros
+%               around it, so blob vertices drift towards the bottom of the
+%               colour scale; 'nearest' keeps each vertex's own voxel value.
+% 'surface_depth'  cortical depth(s) sampled: CANlab's default averages
+%               {'midthickness', 'pial', 'white'} (or takes their mode with
+%               'nearest'); e.g. 'midthickness' samples one depth only.
+%               'union': nearest-neighbour at each of the three depths,
+%               painted on top of each other - full blob coverage AND each
+%               vertex's own voxel value. Recommended for thresholded maps
+%               whose colours should vary within the blobs. Applies to the
+%               significant layer only: the pale unthresholded layer keeps
+%               the default linear sampling, which leaves no holes.
+%               Default: 'union' for style 'unthresholded_outline' (with
+%               'surface_interp' 'linear'), CANlab's default otherwise; pass
+%               {'midthickness', 'pial', 'white'} to get CANlab's back.
 % 'surface'     'inflated' (default; HCP fsLR_32k) | 'flat' (fsLR_32k) |
 %               'midthickness' (MNI152NLin2009cAsym mesh, no projection
 %               needed because its vertices ARE in MNI space)
@@ -351,9 +415,31 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_brain_figure.m         v1.2
+% LaBGAScore_brain_figure.m         v1.3
 %
-% last modified: 2026/12/03
+% last modified: 2026/12/11
+%
+% v1.3: 'unthresholded_outline' gives the pale and the significant layer
+%       their own colour scales (0 to threshold, threshold to maximum), so
+%       the significant voxels vary in colour, and one colorbar shows both
+%       with the threshold marked. New 'unthresholded_render' ('transparent'
+%       | 'opaque') and 'sig_threshold'. Fix: in a composite, layers of a
+%       slice panel were also painted onto every surface (unprojected), and
+%       slice-only outlines showed there as black patches; addblobs treats
+%       an empty surface list as ALL surfaces, so 'no_surface' is now passed.
+%       New 'unthresholded_colors', 'surface_interp' and 'surface_depth'.
+%       Outline-style defaults, after testing on a real TFCE result: pale
+%       layer transparent at 0.70, light grey -> light start colour; the
+%       significant scale tops out at the 95th percentile ('>=' on the key);
+%       surfaces sampled 'union' (cluster colours vary instead of sitting at
+%       the bottom of the scale); TFCE maps dark red -> yellow / dark blue ->
+%       cyan; other outline maps dark orange -> yellow / dark blue -> cyan.
+%       A t map whose significance comes from TFCE gets separate pale and
+%       significant ranges and a two-bar key showing only the significant
+%       sign(s); an ordinary thresholded map (FDR, uncorrected) keeps one
+%       bar. A colorbar side without significant voxels is cut at the
+%       observed extreme. Range-end labels that would collide with the
+%       threshold labels move above the colorbar.
 %
 % v1.2: raincloud insets in the zoom layout ('zoom_inset', 'raincloud'),
 %       with 'inset_data', 'groups', 'group_names', 'group_colors',
@@ -533,9 +619,9 @@ addParameter(p, 'map', [], @(x) true);
 % colour
 addParameter(p, 'colormode', 'auto', ischarlike);
 addParameter(p, 'cmaprange', [], isnum);
-addParameter(p, 'splitcolor', {[0 0 1] [0 1 1] [1 .5 0] [1 1 0]}, @iscell);
-addParameter(p, 'mincolor', [1 0 0], isnum);
-addParameter(p, 'maxcolor', [1 1 0], isnum);
+addParameter(p, 'splitcolor', {}, @iscell);             % {} = per map, see colour_defaults
+addParameter(p, 'mincolor', [], isnum);
+addParameter(p, 'maxcolor', [], isnum);
 addParameter(p, 'colormap', [], @(x) isempty(x) || ischarlike(x) || isnumeric(x));
 addParameter(p, 'color', [1 0 0], isnum);
 addParameter(p, 'categories', {}, @iscell);
@@ -554,7 +640,12 @@ addParameter(p, 'bf_show', 'evidence', ischarlike);
 % style
 addParameter(p, 'style', 'blobs', ischarlike);
 addParameter(p, 'sig', {}, @(x) true);
-addParameter(p, 'unthresholded_alpha', 0.35, isnum);
+addParameter(p, 'unthresholded_alpha', [], isnum);       % [] = 0.70 transparent, see colour_defaults
+addParameter(p, 'unthresholded_render', 'transparent', ischarlike);
+addParameter(p, 'sig_threshold', [], isnum);
+addParameter(p, 'unthresholded_colors', {}, @iscell);
+addParameter(p, 'surface_interp', 'linear', ischarlike);
+addParameter(p, 'surface_depth', {}, @(x) iscell(x) || ischarlike(x));
 addParameter(p, 'outline_color', [0 0 0], isnum);
 addParameter(p, 'outline_width', 0.5, isnum);
 addParameter(p, 'thresholds', {}, @iscell);
@@ -940,9 +1031,15 @@ for i = 1:numel(panels)
     panels{i} = pn;
 end
 
+if isempty(global_C)                                   % e.g. a composite: every panel has its own C
+    k = find(cellfun(@(pn) isfield(pn, 'C') && ~isempty(pn.C), panels), 1);
+    if ~isempty(k), global_C = panels{k}.C; end
+end
 if ~isempty(global_C)
     info.colormode = global_C.mode;
     info.cmaprange = global_C.range;
+    if ~isempty(global_C.thr), info.sig_threshold = global_C.thr; end
+    if isfield(global_C, 'pale') && ~isempty(global_C.pale), info.pale_range = global_C.pale.range; end
     if isfield(global_C, 'bayes'), info.bayes = global_C.bayes; end
 end
 
@@ -980,27 +1077,58 @@ else
     end
 end
 
+Q = colour_defaults(Q, probe);
 mode = lower(char(Q.colormode));
 if strcmp(mode, 'auto')
     mode = auto_mode(probe, vals, Q);
 end
 
 C = struct('mode', mode, 'args', {{}}, 'cmap', [], 'range', [], 'ticks', [], 'ticklabels', {{}}, ...
-    'label', char(Q.colorbar_label), 'legend', struct('name', {}, 'color', {}), 'thresholded', false);
+    'label', char(Q.colorbar_label), 'legend', struct('name', {}, 'color', {}), 'thresholded', false, ...
+    'pale', [], 'thr', [], 'dual', false, 'key_lim', [], 'sig_sign', []);
 
 if isempty(C.label), C.label = default_value_label(probe, mode); end
 
 if isempty(vals), vals = [-1; 1]; end
-if strcmpi(Q.style, 'unthresholded_outline') && ~iscell(map) && ~isempty(Q.sig)
+outline = strcmpi(Q.style, 'unthresholded_outline') && ~iscell(map) && ~isempty(Q.sig);
+thr = [];
+sv = [];
+dual = false;                                    % significance NOT defined by the value shown
+pmax = [];
+obs = [min([vals; 0]) max([vals; 0])];           % observed range, before the significant values join
+if outline
     % the pale layer is every voxel, but the colours must span the SIGNIFICANT
     % ones, or all of them saturate at the end of the scale
     [~, sigmap] = split_significance(map, Q);
     sv = shown_values(sigmap);
     if ~isempty(sv), vals = [vals; sign(sv) .* max(abs(sv))]; end
+    if ~isempty(Q.sig_threshold)
+        thr = abs(Q.sig_threshold(1));
+    elseif ~isempty(sv)
+        % a t map with TFCE (or SVM bootstrap) significance: non-significant
+        % voxels reach above the weakest significant one, so no value separates
+        % the two. Each layer then gets its own scale and the key two bars.
+        nv = nonsig_values(map, sigmap);
+        if ~isempty(nv) && max(abs(nv)) > min(abs(sv))
+            dual = true;
+            pmax = robust_max(abs(nv));
+        else
+            thr = min(abs(sv));
+        end
+    end
 end
 absv = abs(vals(vals ~= 0));
 if isempty(absv), absv = 1; end
 vmax = robust_max(absv);
+if ~isempty(sv)
+    % the significant scale tops out at their 95th percentile (the key marks
+    % the clipping), so a few extreme voxels do not flatten the rest
+    stop = prctile(abs(sv), 95);
+    sbot = prctile(abs(sv), 5);
+    if ~isempty(thr) && stop <= thr, stop = max(abs(sv)); end
+    if dual && stop <= sbot, sbot = min(abs(sv)); stop = max(abs(sv)); end
+    vmax = stop;
+end
 thresholded = is_thresholded(probe) || ~isempty(Q.threshold);
 C.thresholded = thresholded;
 
@@ -1015,6 +1143,12 @@ switch mode
             if thresholded, vmin = min(absv); end
             r = [-vmax -vmin vmin vmax];
         end
+        if dual
+            if isempty(Q.cmaprange), r = [-stop -sbot sbot stop];
+            elseif numel(Q.cmaprange) == 2, r(2:3) = [-sbot sbot]; end
+        elseif ~isempty(thr)
+            r(2:3) = [-thr thr];                        % full colour starts at the threshold
+        end
         sc = Q.splitcolor;
         C.args = {'splitcolor', sc, 'cmaprange', r};
         C.cmap = canlab_colormap.split(sc{1}, sc{2}, sc{3}, sc{4}, r);
@@ -1028,6 +1162,11 @@ switch mode
     case 'ramp'
         r = Q.cmaprange;
         if isempty(r), r = [min(vals) robust_max(vals)]; end
+        if dual
+            if isempty(Q.cmaprange), r = [sbot stop]; end
+        elseif ~isempty(thr)
+            if isempty(Q.cmaprange), r = [thr vmax]; else, r = [thr max(r)]; end
+        end
         C.args = {'mincolor', Q.mincolor, 'maxcolor', Q.maxcolor, 'cmaprange', r};
         C.cmap = canlab_colormap.single(Q.mincolor, Q.maxcolor, r);
         C.range = r;
@@ -1107,8 +1246,197 @@ switch mode
         error('LaBGAScore_brain_figure:badColormode', 'Unknown colormode ''%s''.', mode);
 end
 
+if (~isempty(thr) || dual) && any(strcmp(mode, {'split', 'ramp'}))
+    C = pale_colour(C, Q, thr, pmax);
+end
+
 C.ticklabels = arrayfun(@num_label, C.ticks, 'UniformOutput', false);
 if strcmp(mode, 'bayes'), C.ticklabels = C.bayes.ticklabels; end
+if ~isempty(sv) && any(strcmp(mode, {'split', 'ramp'}))
+    C.ticklabels = mark_clipped(C.ticks, C.ticklabels, C.range, sv);
+end
+if ~isempty(C.pale) && dual
+    nv = nonsig_values(map, sigmap);
+    C.pale.ticklabels = mark_clipped(C.pale.ticks, arrayfun(@num_label, C.pale.ticks, 'UniformOutput', false), ...
+        C.pale.range, nv);
+    % the pale bar ends where the non-significant values do
+    pl = [max(C.pale.range(1), min([nv; 0])), min(C.pale.range(end), max([nv; 0]))];
+    [C.pale.key_lim, C.pale.ticks, C.pale.ticklabels] = trim_key(C.pale.ticks, C.pale.ticklabels, pl);
+end
+if ~isempty(C.pale)
+    % a side with no significant voxel ends at its most extreme observed value,
+    % not at the far end of a significant arm nothing reaches
+    C.sig_sign = [any(sv < 0) any(sv > 0)];
+    if ~dual
+        lo = min(0, C.range(1)); hi = C.range(end);
+        if ~C.sig_sign(1) && lo < 0, lo = max(lo, obs(1)); end
+        if ~C.sig_sign(2) && hi > 0, hi = min(hi, obs(2)); end
+        [C.key_lim, C.ticks, C.ticklabels] = trim_key(C.ticks, C.ticklabels, [lo hi]);
+    end
+end
+
+end
+
+
+function C = pale_colour(C, Q, thr, pmax)
+% The pale (non-significant) layer of 'unthresholded_outline'. Transparent
+% (default): light grey at 0 to a light, full-brightness version of the
+% colour each arm of the significant scale starts with, so the pale layer has
+% a visible gradient of its own and still stands apart from the significant
+% colours. Opaque: light versions of the start colour, drawn solid, so
+% slices, surfaces and colorbar agree exactly.
+% The pale scale ends at the threshold when the value defines significance
+% (thr; one key bar), or at the robust maximum of the non-significant values
+% when it does not (pmax, e.g. t with TFCE significance; two key bars).
+
+dual = isempty(thr);
+top = thr;
+if dual, top = pmax; end
+lighten = @(c, f) c + (1 - c) * f;
+bright = @(c) c / max([c(:); eps]);                       % same hue, full brightness
+switch lower(char(Q.unthresholded_render))
+    case 'opaque'
+        alpha = 1;
+        at0 = @(c) lighten(c, 0.90); attop = @(c) lighten(c, 0.55);
+    case 'transparent'
+        alpha = Q.unthresholded_alpha;
+        at0 = @(c) [.88 .88 .88]; attop = @(c) lighten(bright(c), 0.40);
+    otherwise
+        error('LaBGAScore_brain_figure:badRender', '''unthresholded_render'' must be ''transparent'' or ''opaque''.');
+end
+
+P = struct('alpha', alpha, 'thr', thr, 'range', [], 'ticks', [], 'ticklabels', {{}});
+switch C.mode
+    case 'split'
+        sc = Q.splitcolor;
+        psc = {attop(sc{2}), at0(sc{2}), at0(sc{3}), attop(sc{3})};
+        if numel(Q.unthresholded_colors) == 4, psc = Q.unthresholded_colors; end
+        pr = [-top 0 0 top];
+        P.args = {'splitcolor', psc, 'cmaprange', pr};
+        P.cmap = canlab_colormap.split(psc{1}, psc{2}, psc{3}, psc{4}, pr);
+        P.range = [-top top];
+        P.ticks = [-top 0 top];
+        if ~dual, C.ticks = unique([C.range(1) -thr 0 thr C.range(4)]); end
+    case 'ramp'
+        lo = at0(Q.mincolor); hi = attop(Q.mincolor);
+        if numel(Q.unthresholded_colors) == 2, [lo, hi] = Q.unthresholded_colors{:}; end
+        P.args = {'mincolor', lo, 'maxcolor', hi, 'cmaprange', [0 top]};
+        P.cmap = canlab_colormap.single(lo, hi, [0 top]);
+        P.range = [0 top];
+        P.ticks = [0 top];
+        if ~dual, C.ticks = unique([0 thr C.range(end)]); end
+end
+P.ticklabels = arrayfun(@num_label, P.ticks, 'UniformOutput', false);
+C.pale = P;
+C.thr = thr;
+C.dual = dual;
+
+end
+
+
+function rgb = key_colours(C, vals)
+% Colours the colorbar shows at vals: the pale layer below the threshold
+% (blended with white at its opacity, i.e. as on a light background), the
+% full-colour scale at and above it.
+
+rgb = C.cmap.map(vals);
+if ~isempty(C.pale) && ~isempty(C.pale.thr)
+    low = abs(vals) < C.pale.thr;
+    if any(low)
+        prgb = C.pale.cmap.map(vals(low));
+        a = C.pale.alpha;
+        rgb(low, :) = a * prgb + (1 - a) * 1;
+    end
+end
+rgb(any(isnan(rgb), 2), :) = 1;
+
+end
+
+
+function Q = colour_defaults(Q, probe)
+% Colour options left empty are decided per map. TFCE maps (colorbar label
+% or statistic_image .type containing 'TFCE'): significant positive dark red
+% -> yellow, negative dark blue -> cyan. Other maps in the outline style: the
+% same idea in blue-orange, dark orange -> yellow and dark blue -> cyan, so the
+% significant colours start well apart from the pale layer. Anything else:
+% CANlab hot/cool (blue-cyan / orange-yellow) and red -> yellow.
+
+tfce = contains(lower(char(Q.colorbar_label)), 'tfce');
+if ~tfce && isa(probe, 'statistic_image') && ~isempty(probe.type)
+    tfce = contains(lower(char(probe.type)), 'tfce');
+end
+outline = strcmpi(Q.style, 'unthresholded_outline');
+if isempty(Q.splitcolor)
+    if tfce,        Q.splitcolor = {[0 1 1], [0 0 .55], [.55 0 0], [1 1 0]};
+    elseif outline, Q.splitcolor = {[0 1 1], [0 .2 .8], [.8 .3 0], [1 1 0]};
+    else,           Q.splitcolor = {[0 0 1], [0 1 1], [1 .5 0], [1 1 0]};
+    end
+end
+if isempty(Q.mincolor)
+    if tfce,        Q.mincolor = [.55 0 0];
+    elseif outline, Q.mincolor = [.8 .3 0];
+    else,           Q.mincolor = [1 0 0];
+    end
+end
+if isempty(Q.maxcolor), Q.maxcolor = [1 1 0]; end
+if isempty(Q.unthresholded_alpha), Q.unthresholded_alpha = 0.70; end
+
+end
+
+
+function v = nonsig_values(map, sigmap)
+% Values of the voxels the pale layer draws: the map outside the significant set.
+
+v = [];
+if isa(map, 'region') || isa(sigmap, 'region') || size(map.dat, 1) ~= size(sigmap.dat, 1), return, end
+v = double(map.dat(:, 1));
+s = double(sigmap.dat(:, 1)) ~= 0;
+if isa(sigmap, 'statistic_image') && ~isempty(sigmap.sig), s = s & logical(sigmap.sig(:, 1)); end
+v = v(~s);
+v = v(isfinite(v) & v ~= 0);
+
+end
+
+
+function [lim, t, l] = trim_key(t, l, lim)
+% Keep the ticks inside lim and make sure both ends carry one.
+
+keep = t >= lim(1) - 1e-9 & t <= lim(2) + 1e-9;
+t = t(keep); l = l(keep);
+for e = lim
+    if ~any(abs(t - e) < 1e-9 * max(1, abs(e)))
+        t(end+1) = e; l{end+1} = num_label(e); %#ok<AGROW>
+    end
+end
+[t, o] = sort(t); l = l(o);
+
+end
+
+
+function l = mark_clipped(t, l, range, v)
+% '\geq' / '\leq' on a range end that values lie beyond: they are drawn in the
+% end colour, so the label says so.
+
+if isempty(v) || isempty(range), return, end
+lo = min(range); hi = max(range);
+inner = [];
+if numel(range) == 4, inner = range(2:3); end
+for k = 1:numel(t)
+    if abs(t(k) - hi) < 1e-9 && max(v) > hi + 1e-9 * max(1, abs(hi))
+        l{k} = ['\geq' l{k}];
+    elseif abs(t(k) - lo) < 1e-9 && min(v) < lo - 1e-9 * max(1, abs(lo))
+        l{k} = ['\leq' l{k}];
+    end
+end
+% a split scale whose inner ends start above the smallest |value| (t with
+% TFCE significance: values below the 5th percentile get the start colour)
+if ~isempty(inner) && inner(2) > 0
+    pos = v(v > 0); neg = v(v < 0);
+    for k = 1:numel(t)
+        if abs(t(k) - inner(2)) < 1e-9 && ~isempty(pos) && min(pos) < inner(2), l{k} = ['\leq' l{k}]; end
+        if abs(t(k) - inner(1)) < 1e-9 && ~isempty(neg) && max(neg) > inner(1), l{k} = ['\geq' l{k}]; end
+    end
+end
 
 end
 
@@ -1313,7 +1641,14 @@ elseif strcmpi(Q.style, 'unthresholded_outline')
     if isa(sig, 'statistic_image') && ~isempty(sig.sig), in_sig = in_sig & logical(sig.sig(:, 1)); end
     unthr.dat(in_sig, 1) = 0;
     if isa(unthr, 'statistic_image'), unthr.sig(in_sig, 1) = 0; end
-    layers{end+1} = layer(unthr, [C.args, {'trans', 'transvalue', Q.unthresholded_alpha}], false);
+    if ~isempty(C.pale)
+        pargs = C.pale.args;
+        if C.pale.alpha < 1, pargs = [pargs, {'trans', 'transvalue', C.pale.alpha}]; end
+    else
+        a = Q.unthresholded_alpha; if isempty(a), a = 0.35; end
+        pargs = [C.args, {'trans', 'transvalue', a}];
+    end
+    layers{end+1} = layer(unthr, pargs, false, true);   % context layer
     layers{end+1} = layer(sig, C.args, false);
     layers{end+1} = layer(sig, {'outline', 'color', Q.outline_color, 'linewidth', Q.outline_width}, true);
 
@@ -1344,9 +1679,14 @@ end
 end
 
 
-function L = layer(src, args, montage_only)
+function L = layer(src, args, montage_only, context)
+% context: the pale unthresholded layer. It always gets CANlab's default
+% linear projection, also under 'surface_depth','union': nearest sampling
+% leaves sulcal vertices unpainted wherever the nearest voxel lies outside
+% the map's mask (grey holes), and three transparent passes compound alpha.
 
-L = struct('src', src, 'args', {args}, 'montage_only', montage_only);
+if nargin < 4, context = false; end
+L = struct('src', src, 'args', {args}, 'montage_only', montage_only, 'context', context);
 
 end
 
@@ -1568,6 +1908,9 @@ has_title = ~isempty(P.title);
 top = 1 + has_title * (P.fontsize * 0.5);
 key_h = 0;
 if needs_global_key(panels, P), key_h = 5 + P.fontsize * 0.9; end
+if key_h > 0 && any(cellfun(@(pn) isstruct(pn.C) && isfield(pn.C, 'dual') && pn.C.dual, panels))
+    key_h = key_h + 2.5 + P.fontsize * 0.5;           % two bars, ticks above and below
+end
 side = 2;
 
 % natural height of each row, from the panel types in it
@@ -2945,6 +3288,24 @@ function o = paint_panel(o, pn, ~)
 
 if isempty(pn.layers), return, end
 proj = {'sourcespace', pn.Q.sourcespace, 'targetsurface', 'fsLR_32k'};
+proj0 = proj;                                          % default projection, for context layers
+depths = {{}};                                         % one pass, CANlab's default depths
+sdepth = pn.Q.surface_depth;
+if isempty(sdepth) && strcmpi(pn.Q.style, 'unthresholded_outline') && strcmpi(pn.Q.surface_interp, 'linear')
+    sdepth = 'union';                                  % default for the outline style
+end
+if ischar(sdepth) && strcmpi(sdepth, 'union')
+    % one nearest-neighbour pass per depth, painted on top of each other: a
+    % vertex is coloured if ANY depth hits a voxel, with that voxel's own value.
+    % CANlab's multi-depth 'nearest' takes the MODE, which drops a vertex hit at
+    % one depth only (fragmented blobs); 'linear' averages with the zeros around
+    % a blob (every blob vertex near the bottom of the scale).
+    proj = [proj, {'interp', 'nearest'}];
+    depths = {{'srcdepth', 'white'}, {'srcdepth', 'midthickness'}, {'srcdepth', 'pial'}};
+else
+    if strcmpi(pn.Q.surface_interp, 'nearest'), proj = [proj, {'interp', 'nearest'}]; end
+    if ~isempty(sdepth), proj = [proj, {'srcdepth', sdepth}]; end
+end
 
 for i = 1:numel(pn.layers)
     L = pn.layers{i};
@@ -2954,10 +3315,20 @@ for i = 1:numel(pn.layers)
     smni = pn.surf_mni;
     if L.montage_only, smni = []; end
     if ~isempty(mont) || ~isempty(smni)
-        o = addblobs(o, src, L.args{:}, 'wh_montages', mont, 'wh_surfaces', smni, 'noverbose');
+        % an EMPTY wh_surfaces means ALL surfaces to addblobs, which painted a
+        % slice panel's layers (outlines included, as black) onto every surface
+        if isempty(smni), sel = {'no_surface'}; else, sel = {'wh_surfaces', smni}; end
+        o = addblobs(o, src, L.args{:}, 'wh_montages', mont, sel{:}, 'noverbose');
     end
     if ~isempty(pn.surf_fslr) && ~L.montage_only
-        o = addblobs(o, src, L.args{:}, 'wh_montages', [], 'wh_surfaces', pn.surf_fslr, proj{:}, 'noverbose');
+        if L.context && numel(depths) > 1             % union: context layer stays linear
+            Lproj = proj0; Ldepths = {{}};
+        else
+            Lproj = proj; Ldepths = depths;
+        end
+        for d = 1:numel(Ldepths)
+            o = addblobs(o, src, L.args{:}, 'wh_montages', [], 'wh_surfaces', pn.surf_fslr, Lproj{:}, Ldepths{d}{:}, 'noverbose');
+        end
     end
 end
 
@@ -3485,7 +3856,14 @@ end
 % colorbar, drawn from the SAME canlab_colormap object the blobs were painted
 % with, so it cannot disagree with them. A thresholded split map gets two
 % ramps, negative and positive, with nothing for the sub-threshold gap.
-if strcmp(C.mode, 'split') && C.range(3) > 0
+if isfield(C, 'dual') && C.dual
+    draw_dual_key(fig, overlay, C, rect, where, P);
+    return
+end
+if isfield(C, 'pale') && ~isempty(C.pale)
+    segments = {[min(0, C.range(1)) C.range(end)]};   % one continuous bar: pale inside, full colour outside
+    if ~isempty(C.key_lim), segments = {C.key_lim}; end
+elseif strcmp(C.mode, 'split') && C.range(3) > 0
     segments = {[C.range(1) C.range(2)], [C.range(3) C.range(4)]};
 elseif strcmp(C.mode, 'split')
     segments = {[C.range(1) C.range(4)]};
@@ -3514,7 +3892,15 @@ if strcmp(where, 'south')
         ax = axes('Parent', fig, 'Position', [x0, y_bar, seg_w, bar_h]);
         draw_ramp(ax, C, lim, 'h');
         [t, l] = segment_ticks(C, lim);
-        set(ax, 'XTick', t, 'XTickLabel', l, 'FontSize', fs);
+        % range ends crowding the threshold ticks (a symmetric TFCE scale, whose
+        % significant arms are narrow) go above the bar instead
+        up = crowded_ends(t, l, lim, seg_w * mm(1), fs);
+        set(ax, 'XTick', t(~up), 'XTickLabel', l(~up), 'FontSize', fs);
+        for j = find(up)
+            line(ax, [t(j) t(j)], [1 1.35], 'Color', 'k', 'LineWidth', 0.4, 'Clipping', 'off');
+            text(ax, t(j), 1.45, l{j}, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
+                'FontSize', fs, 'Interpreter', 'tex', 'Clipping', 'off');
+        end
     end
 else
     bar_w = 1.8 / mm(1);
@@ -3543,8 +3929,7 @@ if strcmp(C.mode, 'discrete')
 else
     vals = linspace(lim(1), lim(2), n)';
 end
-rgb = C.cmap.map(vals);
-rgb(any(isnan(rgb), 2), :) = 1;
+rgb = key_colours(C, vals);
 if strcmp(orientation, 'h')
     image(ax, 'XData', [vals(1) vals(end)], 'YData', [0 1], 'CData', reshape(rgb, 1, [], 3));
     set(ax, 'XLim', lim, 'YLim', [0 1], 'YTick', []);
@@ -3561,6 +3946,137 @@ if strcmp(orientation, 'h')
 else
     rectangle(ax, 'Position', [0 lim(1) 1 diff(lim)], 'EdgeColor', 'k', 'LineWidth', 0.4);
     set(ax, 'XColor', 'none');
+end
+if isfield(C, 'pale') && ~isempty(C.pale)                 % mark where significance starts
+    for th = [-C.pale.thr C.pale.thr]
+        if th < lim(1) || th > lim(2), continue, end
+        if strcmp(orientation, 'h')
+            line(ax, [th th], [0 1], 'Color', 'k', 'LineWidth', 0.6);
+        else
+            line(ax, [0 1], [th th], 'Color', 'k', 'LineWidth', 0.6);
+        end
+    end
+end
+
+end
+
+
+function up = crowded_ends(t, l, lim, len_mm, fs)
+% True for the range-end ticks whose labels would overlap a neighbour's.
+
+up = false(size(t));
+if numel(t) < 3, return, end
+x = (t - lim(1)) / diff(lim) * len_mm;
+w = cellfun(@(s) numel(regexprep(s, '\\[a-z]+', '#')), l) * 0.55 * fs * 0.3528;
+clash = (diff(x) < (w(1:end-1) + w(2:end)) / 2 + 0.8);
+if clash(1), up(1) = true; end
+if clash(end), up(end) = true; end
+
+end
+
+
+function draw_dual_key(fig, overlay, C, rect, where, P)
+% Two bars on one value axis, for a map whose significance is not defined
+% by the value shown (t with TFCE significance): the significant scale above,
+% the pale (non-significant) scale below, each over its own range. A single
+% bar would wrongly suggest a cut-off on the value.
+
+mm = fig_mm(fig);
+fs = P.fontsize - 1;
+pr = C.pale.range;
+if isfield(C.pale, 'key_lim') && ~isempty(C.pale.key_lim), pr = C.pale.key_lim; end
+if strcmp(C.mode, 'split')
+    sig_segs = {};
+    st = C.ticks; sl = C.ticklabels;
+    if C.sig_sign(1), sig_segs{end+1} = C.range(1:2); end
+    if C.sig_sign(2), sig_segs{end+1} = C.range(3:4); end
+    keep = (st < 0 & C.sig_sign(1)) | (st > 0 & C.sig_sign(2));
+    C.ticks = st(keep); C.ticklabels = sl(keep);
+    ends = [cellfun(@min, sig_segs), cellfun(@max, sig_segs), pr(:)'];
+    L = [min([ends 0]) max([ends 0])];
+    pale_segs = {pr};
+else
+    L = [0 max([C.range(:); pr(:)])];
+    sig_segs = {C.range};
+    pale_segs = {pr};
+end
+names = {'significant', 'not significant'};
+pale_rgb = @(v) C.pale.alpha * C.pale.cmap.map(v) + (1 - C.pale.alpha);
+
+if strcmp(where, 'south')
+    bar_h = 1.8 / mm(2);
+    gap = 0.5 / mm(2);
+    top = rect(2) + rect(4);
+    lab_h = (fs * 0.3528 * 1.7 + 0.8) / mm(2);
+    y1 = top - 2 * lab_h - bar_h;                      % title row, then the upper tick labels
+    y2 = y1 - gap - bar_h;
+    text(overlay, rect(1) + rect(3) / 2, top, C.label, 'HorizontalAlignment', 'center', ...
+        'VerticalAlignment', 'top', 'FontSize', fs, 'Interpreter', 'tex');
+    ax1 = axes('Parent', fig, 'Position', [rect(1), y1, rect(3), bar_h]);
+    key_bar(ax1, L, sig_segs, @(v) C.cmap.map(v), C.ticks, C.ticklabels, 'above', 'h', fs);
+    ax2 = axes('Parent', fig, 'Position', [rect(1), y2, rect(3), bar_h]);
+    key_bar(ax2, L, pale_segs, pale_rgb, C.pale.ticks, C.pale.ticklabels, 'below', 'h', fs);
+    xr = rect(1) + rect(3) + 1 / mm(1);
+    text(overlay, xr, y1 + bar_h / 2, names{1}, 'FontSize', fs, 'VerticalAlignment', 'middle');
+    text(overlay, xr, y2 + bar_h / 2, names{2}, 'FontSize', fs, 'VerticalAlignment', 'middle');
+else
+    bar_w = 1.8 / mm(1);
+    gap = 0.5 / mm(1);
+    y0 = rect(2) + rect(4) * 0.15;
+    h = rect(4) * 0.7;
+    x1 = rect(1) + rect(3) * 0.5 - bar_w - gap / 2;
+    x2 = x1 + bar_w + gap;
+    ax1 = axes('Parent', fig, 'Position', [x1, y0, bar_w, h]);
+    key_bar(ax1, L, sig_segs, @(v) C.cmap.map(v), C.ticks, C.ticklabels, 'above', 'v', fs);
+    ax2 = axes('Parent', fig, 'Position', [x2, y0, bar_w, h]);
+    key_bar(ax2, L, pale_segs, pale_rgb, C.pale.ticks, C.pale.ticklabels, 'below', 'v', fs);
+    text(overlay, x1 + bar_w / 2, y0 - 0.5 / mm(2), 'sig.', 'FontSize', fs, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top');
+    text(overlay, x2 + bar_w / 2, y0 - 0.5 / mm(2), 'n.s.', 'FontSize', fs, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top');
+    text(overlay, x1 + bar_w + gap / 2, rect(2) + rect(4) * 0.88, C.label, 'HorizontalAlignment', 'center', ...
+        'VerticalAlignment', 'bottom', 'FontSize', fs, 'Interpreter', 'tex');
+end
+
+end
+
+
+function key_bar(ax, L, segs, rgbfun, ticks, labels, side, orientation, fs)
+% One bar of the dual key: colour over each segment of the shared axis L,
+% outlined, with its own ticks on one side ('above' = top / left).
+
+n = 256;
+hold(ax, 'on');
+for k = 1:numel(segs)
+    lim = sort(segs{k});
+    if diff(lim) <= 0, continue, end
+    v = linspace(lim(1), lim(2), n)';
+    rgb = rgbfun(v);
+    rgb(any(isnan(rgb), 2), :) = 1;
+    if strcmp(orientation, 'h')
+        image(ax, 'XData', [v(1) v(end)], 'YData', [0 1], 'CData', reshape(rgb, 1, [], 3));
+        rectangle(ax, 'Position', [lim(1) 0 diff(lim) 1], 'EdgeColor', 'k', 'LineWidth', 0.4);
+    else
+        image(ax, 'XData', [0 1], 'YData', [v(1) v(end)], 'CData', reshape(rgb, [], 1, 3));
+        rectangle(ax, 'Position', [0 lim(1) 1 diff(lim)], 'EdgeColor', 'k', 'LineWidth', 0.4);
+    end
+end
+up = strcmp(side, 'above');
+for k = 1:numel(ticks)
+    if strcmp(orientation, 'h')
+        if up, yy = [1 1.35]; ty = 1.45; va = 'bottom'; else, yy = [0 -0.35]; ty = -0.45; va = 'top'; end
+        line(ax, [ticks(k) ticks(k)], yy, 'Color', 'k', 'LineWidth', 0.4, 'Clipping', 'off');
+        text(ax, ticks(k), ty, labels{k}, 'HorizontalAlignment', 'center', 'VerticalAlignment', va, ...
+            'FontSize', fs, 'Interpreter', 'tex', 'Clipping', 'off');
+    else
+        if up, xx = [0 -0.35]; tx = -0.45; ha = 'right'; else, xx = [1 1.35]; tx = 1.45; ha = 'left'; end
+        line(ax, xx, [ticks(k) ticks(k)], 'Color', 'k', 'LineWidth', 0.4, 'Clipping', 'off');
+        text(ax, tx, ticks(k), labels{k}, 'HorizontalAlignment', ha, 'VerticalAlignment', 'middle', ...
+            'FontSize', fs, 'Interpreter', 'tex', 'Clipping', 'off');
+    end
+end
+if strcmp(orientation, 'h')
+    set(ax, 'XLim', L, 'YLim', [0 1], 'Visible', 'off');
+else
+    set(ax, 'YLim', L, 'XLim', [0 1], 'YDir', 'normal', 'Visible', 'off');
 end
 
 end
@@ -4110,6 +4626,7 @@ end
 ymin = max(min(ybox(:, 1)), 0); ymax = min(max(ybox(:, 2)), 1);
 key_h = 0;
 if ~strcmpi(P.colorbar, 'none'), key_h = 4 + P.fontsize * 0.9; end
+if key_h > 0 && isfield(C, 'dual') && C.dual, key_h = key_h + 2.5 + P.fontsize * 0.5; end
 Hn = P.height;
 if isempty(Hn), Hn = (ymax - ymin) * H + key_h + 2; end
 scale = ((Hn - key_h - 2) / ((ymax - ymin) * H));    % 1 unless 'height' was given

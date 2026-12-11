@@ -136,6 +136,46 @@ with them.
   significant voxels at full colour and outlined in black. `'sig'` is a threshold
   cell (`{.05, 'fdr'}`) for a `statistic_image`, or - for maps without p-values,
   such as bootstrapped SVM weights - a thresholded image, region or mask.
+  The two layers have **their own colour scales** (v1.3), tested on a real TFCE
+  result (MoodBugs WP2 model_3):
+  - **When the value defines significance** (TFCE with `'sig_threshold'` = the FWE
+    cut-off, or an FDR-thresholded t map): the pale layer runs from light grey
+    at 0 to a light version of the significant scale's start colour at the
+    threshold, the significant layer from the threshold to the 95th percentile
+    of the significant values (`≥` on the colorbar), and one colorbar shows both
+    with the threshold marked. **TFCE maps** (colorbar label or `.type`
+    containing `TFCE`) default to dark red → yellow (positive) and dark blue →
+    cyan (negative); other maps in this style to dark orange → yellow and dark
+    blue → cyan, so the start of the significant scale stands out from the
+    pale layer. This is the case for an ordinary thresholded t map: at a
+    fixed p every significant voxel has a higher |t| than every other voxel
+    (tested at p < .001 uncorrected: 243 voxels, |t| ≥ 3.45, one bar).
+  - **When it does not** (a t map whose significance comes from TFCE or a
+    bootstrap: non-significant voxels reach higher |t| than the weakest
+    significant one), each layer gets its own range - pale up to the 99th
+    percentile of the non-significant values, significant from the 5th to the
+    95th percentile of the significant ones - and the colorbar becomes **two
+    bars on one axis**, "significant" above "not significant". A single bar
+    would imply a cut-off on t that does not exist. The significant bar shows
+    only the sign(s) with significant voxels. Do not pass the TFCE
+    `'sig_threshold'` with a t map.
+  - **A colorbar side without significant voxels is cut** at the most extreme
+    observed value of that sign (e.g. −215 … 0 … 247 for a TFCE map with only
+    positive clusters), instead of mirroring the other side.
+  - **Keep the negative side**, even when nothing negative survives: it is drawn
+    pale, and a zeroed negative side shows as grey holes on the surfaces. A
+    two-sided result then gets both arms in full colour automatically.
+  - **Surfaces are sampled per cortical depth** (`'surface_depth', 'union'`, the
+    default for this style): the significant layer takes each vertex's own voxel
+    value at whichever of white, midthickness and pial surface hits it. CANlab's
+    default averages the three depths with the zeros around a cluster, which
+    put every cluster vertex at the bottom of the scale (uniform dark colour);
+    its `'nearest'` takes the mode, which fragments clusters. The pale layer
+    keeps linear sampling, which leaves no unpainted vertices.
+  - `'unthresholded_render', 'opaque'` draws the pale layer solid, so slices,
+    surfaces and colorbar agree exactly; the default `'transparent'` (opacity
+    `'unthresholded_alpha'`, 0.70) lets the anatomy show through.
+    `'unthresholded_colors'` sets the pale colours yourself.
 - **`'thresholds', {{.01, 'unc'}, {.05, 'fdr'}}`**: one layer per level,
   lenient first, each with its own colours and legend entry.
 - **Bayes factors**: blue for BF10 <= 1/3, red for >= 3, grey or hidden between
@@ -252,7 +292,8 @@ file written. Use it for the figure legend and the methods section.
 
 Made by [`LaBGAScore_brain_figure_example.m`](LaBGAScore_brain_figure_example.m) on
 CanlabCore's `emotionreg` sample (30 participants, one-sample t-test), headless,
-2026-11-27 (section 11d re-rendered 2026-11-30); the number is the example
+2026-11-27 (section 11d re-rendered 2026-11-30, sections 4 and 16 on v1.3
+on 2026-12-11); the number is the example
 section with the call. The copies here are all downscaled by the same factor,
 to about 165 dpi (1200 px for a 183 mm double-column figure, 584 px for an
 89 mm single-column one), so text compares across them as it would in print -
@@ -477,6 +518,21 @@ What was run, on the LaBGAS server (MATLAB R2021a), 2026-11-26/27:
 
 - **The example script again on v1.2 (2026-12-03), headless**: all 20 figure
   sections, 21 files, no error and no warning from the function.
+
+- **v1.3 outline style (2026-12-05/11), headless**, on MoodBugs WP2
+  model_3 (TFCE, FWE cut-off 247.25, positive clusters only):
+  - the TFCE map with `'sig_threshold'`: one bar, −215 … 0 … 247, `≥276`;
+  - the signed t map masked by TFCE significance, without
+    `'sig_threshold'`: the two-bar key (non-significant |t| reaches 4.73,
+    the weakest significant voxel 0.89), positive arm only;
+  - the same t map thresholded at p < .001 uncorrected (FDR q < .05 leaves
+    no voxel), as `'unthresholded_outline'` (one bar, ±3.45, both arms) and
+    as plain blobs (unchanged CANlab look);
+  - the example script: all 21 files, no error. Against the gallery, section
+    4 changed (the new outline defaults) and 16 on its surfaces only (no
+    slice-panel layers painted onto them any more); 11d differs by a
+    sub-pixel offset of the whole figure from its separate 2026-11-30
+    downscale, and the other 17 are pixel-identical.
 
 Not tested: the `vector` pdf/svg route headless, `'surface', 'flat'`, and the
 `full hcp` / `full2` / `compact3` presets.

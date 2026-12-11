@@ -67,10 +67,11 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_brain_figure_example.m         v1.1
+% LaBGAScore_brain_figure_example.m         v1.2
 %
-% last modified: 2026/12/03
+% last modified: 2026/12/11
 %
+% v1.2: section 4 notes the TFCE call (brain_figure v1.3)
 % v1.1: section 11e, raincloud insets
 %
 %
@@ -124,6 +125,10 @@ close(fig);
 % The whole map pale; FDR-significant voxels at full colour, outlined. For a
 % map without p-values (e.g. bootstrapped SVM weights) pass the significant
 % voxels as 'sig' instead: a thresholded statistic_image, region or mask.
+% For a TFCE map, pass the TFCE values with 'colorbar_label', 'TFCE' (which
+% selects the TFCE colours) and 'sig_threshold', <FWE cut-off>, so the
+% colorbar marks the cut-off. Keep the negative side in the map even when
+% nothing negative survives: it is drawn pale.
 
 fig = LaBGAScore_brain_figure(t, 'layout', 'slices', ...
     'style', 'unthresholded_outline', 'sig', {.05, 'fdr'}, ...
