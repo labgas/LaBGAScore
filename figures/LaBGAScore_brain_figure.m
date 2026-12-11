@@ -440,6 +440,8 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 %       bar. A colorbar side without significant voxels is cut at the
 %       observed extreme. Range-end labels that would collide with the
 %       threshold labels move above the colorbar.
+%       Raincloud y labels break before a parenthesised part such as
+%       '(pre - post)', not inside it.
 %
 % v1.2: raincloud insets in the zoom layout ('zoom_inset', 'raincloud'),
 %       with 'inset_data', 'groups', 'group_names', 'group_colors',
@@ -3148,16 +3150,23 @@ end
 function lines = inset_label_lines(str, n)
 % Up to three lines of at most about n characters: wrap_words stops at two,
 % which cut 'Rostral Raphe (Serotonergic) (stress - control, z)' mid-unit.
+% A parenthesised part, e.g. '(pre - post)', is kept whole: the line breaks
+% before it rather than inside it ('superior premotor R (pre -' / 'post)').
+% A unit longer than n is split at its spaces.
 
-words = strsplit(strtrim(str), ' ');
+units = regexp(strtrim(str), '\([^()]*\)|[^\s()]+', 'match');
 lines = {''};
-for i = 1:numel(words)
-    if isempty(lines{end})
-        lines{end} = words{i};
-    elseif numel(lines{end}) + 1 + numel(words{i}) <= n
-        lines{end} = [lines{end} ' ' words{i}];
-    else
-        lines{end+1, 1} = words{i}; %#ok<AGROW>
+for i = 1:numel(units)
+    u = units{i};
+    if numel(u) > n, parts = strsplit(u, ' '); else, parts = {u}; end
+    for j = 1:numel(parts)
+        if isempty(lines{end})
+            lines{end} = parts{j};
+        elseif numel(lines{end}) + 1 + numel(parts{j}) <= n
+            lines{end} = [lines{end} ' ' parts{j}];
+        else
+            lines{end+1, 1} = parts{j}; %#ok<AGROW>
+        end
     end
 end
 if numel(lines) > 3

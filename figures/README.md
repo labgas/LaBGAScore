@@ -533,6 +533,9 @@ What was run, on the LaBGAS server (MATLAB R2021a), 2026-11-26/27:
     slice-panel layers painted onto them any more); 11d differs by a
     sub-pixel offset of the whole figure from its separate 2026-11-30
     downscale, and the other 17 are pixel-identical.
+  - raincloud y labels keep a parenthesised part whole ('superior premotor R' /
+    '(pre - post)' instead of '... R (pre -' / 'post)'), checked on MoodBugs
+    Fig 5b; the example's 11e labels are unchanged.
 
 Not tested: the `vector` pdf/svg route headless, `'surface', 'flat'`, and the
 `full hcp` / `full2` / `compact3` presets.
