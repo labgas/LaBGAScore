@@ -114,7 +114,7 @@ There is no package manager or dependency manifest — path setup is manual, via
 - `prep/LaBGAScore_prep_s0_define_directories.m` — checks SPM12 is on the path (errors with setup instructions if not) and does `addpath(genpath(codedir),'-end')` for a study's `code` directory.
 - `pet/scripts/LaBGAScore_pet_a_set_up_paths_always_run_first.m` — the PET-domain equivalent; must be run first before other LaBGAScore PET second-level batch scripts.
 - `clean/LaBGAScore_move_repos_matlabpath.m` — reorders two repos on the MATLAB path and calls `savepath`.
-- `clean/LaBGAScore_smart_parallel_pool_setup.m` — configures a `parpool`, capping worker count at ~60% of available cores.
+- `clean/LaBGAScore_smart_parallel_pool_setup.m` — configures a `parpool` of at most 75% of the profile's `NumWorkers`, reduced when other sessions' pool workers (any user) already occupy the physical cores.
 
 Both assume local repos live under `/data/master_github_repos` (see `githubrootdir` in `prep_s0`).
 

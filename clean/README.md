@@ -139,7 +139,7 @@ history, so the overwrite stays reversible.
 | `LaBGAScore_clean_gzip_all_nii.m` | gzips `.nii` recursively under a folder |
 | `LaBGAScore_clean_sourcedata.m` | cleans the `sourcedata` subdataset, branching on whether DICOMs are gitignored or annexed |
 | `LaBGAScore_move_repos_matlabpath.m` | moves one repo below another on the MATLAB path and calls `savepath` — for when path order decides which of two same-named functions wins |
-| `LaBGAScore_smart_parallel_pool_setup.m` | sizes a `parpool` to a fraction of available cores (~60%). The one **script** here; called from the second-level scripts before bootstrapping or permutation |
+| `LaBGAScore_smart_parallel_pool_setup.m` | sizes a `parpool` to the smaller of 75% of the profile's `NumWorkers` and 75% of the physical cores not used by other sessions' pool workers (any user; counted with `ps`); reuses a pool of the right size. The one **script** here; called from the second-level scripts before bootstrapping or permutation |
 
 ### GitHub authentication, and rotating the PAT
 
