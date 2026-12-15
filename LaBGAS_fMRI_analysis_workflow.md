@@ -218,6 +218,18 @@ Every lab member using Claude Code is expected to have this set up. MathWorks' *
 
 Troubleshooting and the full skill catalogue are in the toolkit's own [`Configuration_and_Troubleshooting.md`](https://github.com/matlab/matlab-agentic-toolkit/blob/main/Configuration_and_Troubleshooting.md) and [`skills-catalog/README.md`](https://github.com/matlab/matlab-agentic-toolkit/blob/main/skills-catalog/README.md).
 
+### 8. Set your MATLAB parallel settings (once)
+
+The server has 32 physical cores and is shared, so every lab member uses the same parallel settings. In the MATLAB desktop on the server, with LaBGAScore on your path, run once:
+
+```matlab
+LaBGAScore_set_parallel_profile
+```
+
+It sets your `local` profile to at most 24 workers per pool, and pools MATLAB starts by itself (a `parfor` without a pool) to 12. Run it again after a MATLAB upgrade, since settings are stored per release. Not under `matlab -batch`: settings changed there are not saved.
+
+Our scripts then size their pools with `clean/LaBGAScore_smart_parallel_pool_setup.m`: 75% of the profile (18 workers), fewer when other people's pools are already running on the server.
+
 ## Data storage
 
 ### 1. Export your sourcedata and logfiles
