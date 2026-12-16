@@ -82,7 +82,12 @@ fold**, which is what `foldPreprocess` and `residualizeFold` exist to enforce.
 `tfce_transform_3d` → `tfce_volume` → `tfce_one_fmri_dat`, with
 `group_tfce_from_subject_maps` for group TFCE from subject-level maps
 (designs `'onesample'`, `'twosample'` and, since 2026-10-27, `'regression'` for
-one continuous predictor; calibration in its header) and
+one predictor, continuous or, since 2026-12-16, binary; calibration in its header).
+**Since 2026-12-16 `'twosample'` with covariates runs as `'regression'`** with a 0/1
+group predictor: before, its observed map was the UNADJUSTED two-sample t and the
+Freedman-Lane null removed the covariates without the group, so the map shown was not
+the adjusted effect and the test lost power when group and covariate were correlated.
+Results of group designs with `nuisance_covs` made before that date need a rerun and
 `tfce_fwe_from_null` for max-statistic FWE p-values out of a saved permutation
 null. `tfce_volume` is **shared with `decoding_toolbox/`**, so its inference and
 the SVM pipeline's are the same code.

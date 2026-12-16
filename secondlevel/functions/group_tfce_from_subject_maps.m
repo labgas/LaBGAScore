@@ -17,13 +17,16 @@ function [tfce_dat, p_img, info] = group_tfce_from_subject_maps( ...
 % design : char
 %  - 'onesample'  : one-sample / paired design (sign-flip permutations)
 %  - 'twosample'  : two independent groups (label exchange permutations)
-%  - 'regression' : slope of ONE continuous predictor (residual permutation,
-%                   predictor held fixed)
+%  - 'regression' : slope of ONE predictor, continuous or binary (residual
+%                   permutation, predictor held fixed). With covariates,
+%                   'twosample' is run as 'regression' with a 0/1 group
+%                   predictor (see the 2026-12-16 note in the code).
 %
 % group : [] or [nSubj × 1]
 %  - [] for 'onesample'
 %  - group labels for 'twosample'
-%  - the continuous predictor for 'regression'. The statistic is the OLS t
+%  - the predictor for 'regression' (continuous, or binary for an adjusted
+%    group difference). The statistic is the OLS t
 %    of its slope in  Y ~ 1 + predictor + covariates,  i.e. the same t as an
 %    unweighted regress() on that design. A prep_3a run with robust
 %    regression therefore reports a slightly different t-map beside it.
@@ -79,6 +82,7 @@ function [tfce_dat, p_img, info] = group_tfce_from_subject_maps( ...
 %    Resolution is bounded below by 1/(nPerm+1), so nPerm caps how small a
 %    corrected p can be: 1000 permutations cannot go below ~1e-3.
 %  - nuisance_rank : effective rank of the nuisance model (0 if none)
+%  - design : the design actually run (regression for twosample with covariates)
 %  - tfce_dh : integration step shared by the observed map and every permutation
 %
 % -------------------------------------------------------------------------
@@ -213,16 +217,37 @@ switch design
             'DAT.BETWEENPERSON.group - which several models do, naming it ' ...
             '"group" only for plumbing - use design ''regression'' instead.'], ...
            numel(grp_vals), mat2str(grp_vals(1:min(6,end))', 4));
+       % WITH COVARIATES, 'twosample' IS RUN AS 'regression' (2026-12-16).
+       % The two-sample t below is computed on the RAW maps, so with covariates
+       % the observed TFCE map was the UNADJUSTED group difference, while the
+       % Freedman-Lane null removed the covariates without the group in the
+       % model. Inference was then on covariate-residualised data, which
+       % attenuates the group effect when group and covariate are correlated,
+       % and the map shown was not the adjusted effect. The correct statistic is
+       % the OLS t of the group column in  Y ~ 1 + group + covariates, which is
+       % exactly design 'regression' with a 0/1 predictor. Coded 1 for
+       % grp_vals(1), so the sign matches the two-sample t (mean of grp_vals(1)
+       % minus mean of grp_vals(2)). Without covariates 'twosample' is unchanged
+       % (Welch t, label permutation).
+       if use_covariates
+           group = double(group(:) == grp_vals(1));
+           design = 'regression';
+           fprintf(['group_tfce_from_subject_maps: ''twosample'' with %d covariate(s) runs as ' ...
+                    '''regression'' (OLS t of the group, coded 1 = %s, adjusted for the covariates; ' ...
+                    'Freedman-Lane).\n'], size(covariates,2), num2str(grp_vals(1)));
+       end
    case 'regression'
        assert(~isempty(group) && numel(group)==nSubj, ...
            'design ''regression'' needs a predictor with one value per subject (%d).', nSubj);
        group = double(group(:));
        assert(all(isfinite(group)), ...
            'the regression predictor contains NaN or Inf; drop those subjects upstream');
-       assert(numel(unique(group)) > 2, ...
-           ['the regression predictor takes %d distinct value(s); a binary ' ...
-            'predictor is a two-group comparison - use design ''twosample''.'], ...
-           numel(unique(group)));
+       % A BINARY predictor is allowed (since 2026-12-16): its slope is the
+       % covariate-adjusted difference between the two groups, which is how a
+       % group effect with covariates, or one group against a reference in a
+       % three-group design, is tested.
+       assert(numel(unique(group)) >= 2, ...
+           'the regression predictor is constant; there is no slope to test.');
    otherwise
        error('Unknown design');
 end
@@ -438,6 +463,7 @@ info.TFCE_real_max = TFCE_real_max;
 info.TFCE_null_max = TFCE_null_max;
 info.p_TFCE_global = p_global;
 info.p_FWE = p_fwe;                        % voxelwise FWE, max-statistic null
+info.design = design;                      % 'regression' when 'twosample' had covariates
 info.nuisance_rank = nuisance_rank;
 info.tfce_dh = tfce_dh;
 info.seed = seed;                          % rerun with 'seed', info.seed to reproduce

@@ -66,6 +66,17 @@ are in sync as of this work.
    - `opts.nrepeats` in both calling scripts was never read (the pipelines read `nRepeats`), so the
      option silently did nothing. `warnUnknownOptions` now catches this class of bug.
 
+**Fixed 2026-12-16: `'twosample'` with covariates tested the wrong statistic.** The observed
+map was the two-sample t on the RAW maps, so with covariates it was the unadjusted group
+difference, while the Freedman-Lane null regressed the covariates out without the group (which
+absorbs part of the group effect when the two are correlated). It now runs as `'regression'` with a
+0/1 group predictor (coded 1 for the lower group code, so the sign convention is unchanged): the OLS
+t of the group in `Y ~ 1 + group + covariates`. `'regression'` also accepts a binary predictor now,
+which prep_3a v9.7 uses for multi-group designs (each group indicator against a reference).
+Without covariates `'twosample'` is unchanged. Affected runs: any prep_3a group design with
+`nuisance_covs` and `doTFCE` (audit 2026-12-16: proj_discoverie model_2n/2o and the superseded
+2a-2g; proj_cfs model_2b, whose TFCE was never reported).
+
 **Also fixed (separate commit): `group_tfce_from_subject_maps.m` permutation schemes.** Both designs
 were producing invalid inference, and neither problem was confined to covariates.
 
