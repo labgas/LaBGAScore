@@ -101,6 +101,8 @@ already accounted for.
 | `LaBGAScore_region_table_safe.m` | three-output wrapper, so one undisplayable contrast does not abort a whole report |
 | `LaBGAScore_blob_montage.m` | overview + regioncenters montages. Display only: it draws, it does not threshold, label or tabulate. Skips regioncenters above 21 regions, where one titled panel per region stops being readable |
 | `dice_statistic_image.m`, `dice_statistic_image_by_roi.m` | Dice overlap between two thresholded maps, whole-image and per-ROI. Both threshold with strict `<` and return **`NaN`, not 0**, where neither map has a suprathreshold voxel |
+| `LaBGAScore_bf_regression.m` | JZS Bayes factor (2·ln BF10) per GLM regressor from its t-map, with the regressor's **effective n from the design** (residualised on the other columns; prior on Cohen's d for a binary regressor, on the standardised slope for a continuous one, one-sample for the intercept). Replaces `estimateBayesFactor(t,'t')` in prep_3a v9.6, which treated every t as a one-sample test with all N and so overstated the evidence for H0 of between-subject effects (proj_cfs model_2c_IOM, 23 vs 47: floor BF10 0.131 instead of 0.259) |
+| `LaBGAScore_dice_conjunction.m` | **signed** Dice (positive, negative, both) and CanlabCore conjunction of two t-maps at every threshold of a range: uncorrected p, FDR q, FWE p (e.g. TFCE p_FWE) and **proportional** (top x% of voxels by \|t\| in each map, so Dice no longer depends on the maps' power). `dice_statistic_image` alone counts opposite-sign voxels as overlap. Checks that the conjunction's voxel count equals the signed overlap. Called by the fork's `c2i_dice_conjunction.m` |
 
 **Two things about `LaBGAScore_region_table` that change what a number means:**
 

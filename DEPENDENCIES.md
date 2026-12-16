@@ -3,7 +3,7 @@
 > **Generated file — do not edit.** Regenerate with
 > `LaBGAScore_dep_report('/data/master_github_repos/LaBGAScore')`
 > (see `clean/LaBGAScore_dep_report.m` in LaBGAScore).
-> Generated 2026-12-10 by MATLAB 2021a.
+> Generated 2026-12-16 by MATLAB 2021a.
 
 This document records which **external** functions each file calls and which
 repository those live in. Calls that resolve back into this repository, and
@@ -48,6 +48,7 @@ than guessed:
 | `LaBGAScore_prov_resolve_retrospective` | clean | — | 0 | 0 |
 | `LaBGAScore_prov_snapshot` | clean | — | 0 | 1 |
 | `LaBGAScore_run_reports` | clean | — | 0 | 0 |
+| `LaBGAScore_set_parallel_profile` | clean | — | 0 | 0 |
 | `LaBGAScore_smart_parallel_pool_setup` | clean | — | 0 | 0 |
 | `LaBGAScore_stats_rederive_storey_q` | clean | — | 0 | 0 |
 | `control_dep_map_inline_assign` | clean | — | 0 | 0 |
@@ -61,7 +62,7 @@ than guessed:
 | `LaBGAScore_decoding_template_xclass_acc` | decoding_toolbox | CANlab_help_examples, CanlabCore, spm12 | 12 | 4 |
 | `LaBGAScore_export_scaled_contrasts` | decoding_toolbox | — | 0 | 0 |
 | `DWI2SMI` | dwi | SMI | 1 | 0 |
-| `LaBGAScore_brain_figure` | figures | CanlabCore | 25 | 15 |
+| `LaBGAScore_brain_figure` | figures | CanlabCore | 26 | 15 |
 | `LaBGAScore_brain_figure_example` | figures | CanlabCore | 7 | 1 |
 | `canlabCmap` | figures | — | 0 | 0 |
 | `cluster_surface_plots` | figures | spm12 | 2 | 0 |
@@ -139,9 +140,11 @@ than guessed:
 | `LaBGAScore_prep_s2_smooth` | prep | spm12 | 2 | 1 |
 | `LaBGAScore_prep_s2_smooth_multisess` | prep | spm12 | 2 | 1 |
 | `ENet_neuroimaging_pipeline` | secondlevel | CanlabCore | 1 | 0 |
+| `LaBGAScore_bf_regression` | secondlevel | — | 0 | 0 |
 | `LaBGAScore_blob_montage` | secondlevel | CanlabCore | 3 | 0 |
 | `LaBGAScore_c2a_region_file` | secondlevel | — | 0 | 0 |
 | `LaBGAScore_cluster_key` | secondlevel | — | 0 | 0 |
+| `LaBGAScore_dice_conjunction` | secondlevel | CanlabCore | 2 | 0 |
 | `LaBGAScore_pdm_report` | secondlevel | — | 0 | 0 |
 | `LaBGAScore_pdm_report_image` | secondlevel | CanlabCore | 2 | 0 |
 | `LaBGAScore_region_table` | secondlevel | CanlabCore | 6 | 0 |
@@ -209,7 +212,7 @@ than guessed:
 
 | Repository | Call edges | Distinct functions |
 |---|---:|---:|
-| CanlabCore | 750 | 73 |
+| CanlabCore | 754 | 76 |
 | spm12 | 208 | 33 |
 | ooFmriDataObjML | 18 | 11 |
 | osprey | 16 | 8 |
@@ -348,6 +351,12 @@ No external dependencies.
 ### `LaBGAScore_run_reports`
 
 `clean/LaBGAScore_run_reports.m`
+
+No external dependencies.
+
+### `LaBGAScore_set_parallel_profile`
+
+`clean/LaBGAScore_set_parallel_profile.m`
 
 No external dependencies.
 
@@ -529,6 +538,7 @@ No external dependencies.
 - `reconstruct_image` *(@fmri_surface_data)* — `ambiguous_within_repo`, 2 candidates
 - `region` *(@region)*
 - `region2imagevec` *(@region)*
+- `render_layer_surfaces` *(@fmridisplay)*
 - `resample_space` *(@image_vector)* — `ambiguous_within_repo`, 2 candidates
 - `scn_standard_colors`
 - `select_atlas_subset` *(@atlas)*
@@ -1238,6 +1248,12 @@ No external dependencies.
 
 - `training` *(@chain)* — `ambiguous_within_repo`, 38 candidates
 
+### `LaBGAScore_bf_regression`
+
+`secondlevel/functions/LaBGAScore_bf_regression.m`
+
+No external dependencies.
+
 ### `LaBGAScore_blob_montage`
 
 `secondlevel/functions/LaBGAScore_blob_montage.m`
@@ -1259,6 +1275,15 @@ No external dependencies.
 `secondlevel/functions/LaBGAScore_cluster_key.m`
 
 No external dependencies.
+
+### `LaBGAScore_dice_conjunction`
+
+`secondlevel/functions/LaBGAScore_dice_conjunction.m`
+
+**CanlabCore**
+
+- `compare_space` *(@fmri_surface_data)* — `ambiguous_within_repo`, 2 candidates
+- `conjunction` *(@statistic_image)*
 
 ### `LaBGAScore_pdm_report`
 

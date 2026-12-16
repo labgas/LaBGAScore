@@ -327,7 +327,7 @@ disk) both take the p-map plus the *original statistic vector*, and return a thr
 `fmri_data_st`, a `region` object, and a labeled table. They exist because CANlab's
 `statistic_image.threshold()` does not handle non-standard statistics (AUC, TFCE); both do the
 masking manually. Both return `[]` for all outputs when nothing survives threshold — callers must
-check. `dice_statistic_image.m` / `dice_statistic_image_by_roi.m` compare two thresholded maps.
+check. `dice_statistic_image.m` / `dice_statistic_image_by_roi.m` compare two thresholded maps. `LaBGAScore_bf_regression.m` (2026-12-16) converts GLM t-maps to JZS Bayes factors with each regressor's effective n from the design; prep_3a v9.6 uses it instead of CanlabCore's `estimateBayesFactor(t,'t')`, whose one-sample formula is wrong for between-subject regressors. Validated against `t1smpbf` (intercept-only) and direct two-sample integration. Neither Dice function looks at the sign; `LaBGAScore_dice_conjunction.m` (2026-12-16) builds signed masks over a range of thresholds (incl. proportional top-|t|) and adds CanlabCore's `conjunction`, for the fork's `c2i_dice_conjunction.m`.
 
 ## Cross-repo data flow
 
