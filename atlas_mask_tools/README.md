@@ -134,6 +134,35 @@ real case: `insula_anterior_L` and `insula_operculum_L` exist in
 `canlab2024_fine_2mm` only at `labels_4`, so requesting them at `labels_3`
 contributed no parcels at all, and before v3.3 did so in silence.
 
+### Overlapping ROIs
+
+Levels are **nested**, so a coarse label can contain a finer one. In
+`canlab2024_fine_2mm`, `insula_anterior` (`labels_4`) contains `Ctx_MI`
+(`labels_2`). Parcels are also **probabilistic**: two neighbours can both exceed
+the threshold in the same border voxel, so ROIs built from different parcels
+overlap too.
+
+In the ROI script this mattered. `prep_3a` merges the flat ROIs with
+`'noreplace'`, so a voxel shared by two ROIs was kept only by the first. An ROI
+nested in an earlier one lost all its voxels, and `apply_parcellation` then
+renumbered the remaining labels, so **every later ROI mean was saved under the
+wrong name** and the last columns were `NaN`. In bitter-reward model_3, `mINS`
+(`Ctx_MI`) was nested in `aINS`: the columns named `mINS` held pACC, and the pACC
+columns were empty.
+
+Since v1.7 the flat ROIs are mutually exclusive: each shared voxel goes to the ROI
+with the highest probability. The script errors if that leaves an ROI empty, or if
+an ROI's labels match nothing, and warns if an ROI loses more than half its voxels.
+The fix is in your label lists: list the finer labels of the coarse region, minus
+the one used elsewhere. Mind the substring matching: `Ctx_MI` also selects
+`Ctx_MIP`, so add the hemisphere suffix. ROIs generated before v1.7 can still share
+border voxels; **`combined_<roi_set_name>.nii` should contain every label from 1 to
+the number of ROIs**, and a missing one means the ROI means are mislabelled.
+
+In the mask script overlap is harmless for the mask itself, which is a union.
+Since v3.4 a parcel selected at two levels is kept once in `combined_atlas`, with
+a warning, instead of leaving an empty duplicate label.
+
 ### Which one do I want
 
 - Restricting an analysis to a region — an SVM inside a reward mask, a

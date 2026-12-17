@@ -57,6 +57,11 @@
 % threshold', because select_atlas_subset returns a 0-region atlas when its
 % loop over the requested labels never executes.
 %
+% A PARCEL SELECTED AT TWO LEVELS IS ONLY KEPT ONCE (v3.4). Levels are nested,
+% so e.g. 'insula_anterior' at labels_4 already contains Ctx_MI at labels_2.
+% Listing both left an empty duplicate label in combined_atlas. The repeat is
+% now dropped with a warning. The binary mask is a union and was never affected.
+%
 % This script is checked in as a worked example for one specific study/model
 % (reward-region atlas labels, maskname 'bit_rew_m1m', etc.) rather than a fully
 % generic template - the atlas/label/ROI names in the body below are
@@ -71,9 +76,9 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_atlas_binary_mask_from_atlas.m         v3.3
+% LaBGAScore_atlas_binary_mask_from_atlas.m         v3.4
 %
-% last modified: 2026/11/26
+% last modified: 2026/12/17
 
 
 % Set options
@@ -142,7 +147,7 @@ labels1 = {'insula_anterior','insula_operculum','Hippocampal_Formation','Amygdal
 granularity1 = 'labels_4';
 
 % intermediate level of granularity
-labels2 = {'vmPFC','Hythal','VTA_PBP','PAG','SN','LC+','Parabrachial'};
+labels2 = {'vmPFC','hypothalamus','VTA_PBP','PAG','SN','LC+','Parabrachial'};
 granularity2 = 'labels_3';
 
 % highest level of granularity
@@ -159,6 +164,7 @@ level_granularity = {granularity1, granularity2, granularity3};
 atlases = {};
 atlases_flat = {};
 atlas_fields = fieldnames(atlas1);
+selected_before = false(1, num_regions(atlas1)); % parcels already selected at an earlier level
 
 for level = 1:numel(level_labels)
 
@@ -200,7 +206,7 @@ for level = 1:numel(level_labels)
 
     end
 
-    subset = select_atlas_subset(atlas1, these_labels, this_granularity);
+    [subset, is_selected] = select_atlas_subset(atlas1, these_labels, this_granularity);
 
     if num_regions(subset) == 0
 
@@ -210,13 +216,27 @@ for level = 1:numel(level_labels)
 
     end
 
-    subset = subset.threshold(prob_threshold); % canlab2024 is a probabilistic atlas
-
     subset_flat = select_atlas_subset(atlas1, these_labels, this_granularity, 'flatten');
-    subset_flat = subset_flat.threshold(prob_threshold);
+    atlases_flat{end+1} = subset_flat.threshold(prob_threshold); %#ok<SAGROW> % canlab2024 is a probabilistic atlas
 
-    atlases{end+1} = subset; %#ok<SAGROW>
-    atlases_flat{end+1} = subset_flat; %#ok<SAGROW>
+    % drop parcels already selected at an earlier level, see NOTES
+    is_repeat = is_selected & selected_before;
+    selected_before = selected_before | is_selected;
+
+    if any(is_repeat)
+
+        warning('Level %d (%s): already selected at an earlier level, kept only once: %s', ...
+            level, this_granularity, strjoin(atlas1.labels(is_repeat), ', '));
+
+        if all(is_repeat(is_selected))
+            continue
+        end
+
+        subset = select_atlas_subset(atlas1, find(is_selected & ~is_repeat));
+
+    end
+
+    atlases{end+1} = subset.threshold(prob_threshold); %#ok<SAGROW>
 
     fprintf('\nLevel %d (%s): %d labels requested, %d atlas regions selected\n', ...
         level, this_granularity, numel(these_labels), num_regions(subset));
@@ -248,10 +268,11 @@ combined_atlas = atlases{1};
 combined_atlas_flat = atlases_flat{1};
 
 for atlas_nr = 2:numel(atlases)
-
     combined_atlas = merge_atlases(combined_atlas, atlases{atlas_nr});
-    combined_atlas_flat = merge_atlases(combined_atlas_flat, atlases_flat{atlas_nr});
+end
 
+for atlas_nr = 2:numel(atlases_flat) % can be longer than atlases, see NOTES on repeated parcels
+    combined_atlas_flat = merge_atlases(combined_atlas_flat, atlases_flat{atlas_nr});
 end
 
 fprintf('\nMerged %d granularity level(s) into a combined atlas with %d regions\n', ...

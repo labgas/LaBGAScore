@@ -75,6 +75,27 @@
 % unilateral ROI, where nr_roisN = 1 made the entry condition 1 < 1 false so
 % that ROI was never built.
 %
+% ROIS ARE MADE MUTUALLY EXCLUSIVE (v1.7). Two ways in which they overlapped:
+%
+%   1. NESTED LABELS. Granularity levels are nested, so a coarse label can
+%      contain a finer one used for another roi. In canlab2024,
+%      'insula_anterior' (labels_4) contains Ctx_MI (labels_2).
+%   2. SHARED BORDER VOXELS. Probabilistic parcels overlap where both exceed
+%      the probability threshold, so even rois built from different parcels
+%      share voxels.
+%
+% prep_3a merges the flat rois with 'noreplace', so overlap silently removed
+% voxels from the later roi. A nested roi was emptied, which left a gap in the
+% labels; apply_parcellation renumbers labels without gaps, so every later roi
+% mean ended up under the WRONG NAME and the last columns were NaN.
+%
+% Each shared voxel now goes to the roi with the highest probability, and the
+% script errors if that leaves an roi empty, and warns if it loses more than half
+% its voxels. Fix 1 in your label lists: list the finer labels of the coarse
+% region, minus the one used elsewhere.
+%
+% Only the FLAT rois are made exclusive. The per-parcel roi_atlases are not.
+%
 % -------------------------------------------------------------------------
 %
 % modified by: Aleksandra Budzinska, Lukas Van Oudenhove
@@ -83,9 +104,9 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_atlas_rois_from_atlas.m          v1.6
+% LaBGAScore_atlas_rois_from_atlas.m          v1.7
 %
-% last modified: 2026/11/26
+% last modified: 2026/12/17
 
 
 %% SET OPTIONS, DEFINE DIRS, AND SPECIFY MODEL AND ROI SET NAMES
@@ -210,7 +231,7 @@ clear roi_counter
 % NOTE: this is level 'labels_3' in canlab2024
 
 granularity2 = 'labels_3';
-labels2 = {{'vmPFC'},{'Hythal'},{'VTA_PBP'}}; % cell array of cell arrays grouping labels that should be joined into one ROI
+labels2 = {{'vmPFC'},{'hypothalamus'},{'VTA_PBP'}}; % cell array of cell arrays grouping labels that should be joined into one ROI
 roi_names2 = {'vmPFC','hypothalamus','VTA'};
 roi_bilateral_idx2 = [true false false];
 
@@ -376,6 +397,54 @@ roi_atlases_flat = [roi_atlases1_flat,roi_atlases2_flat,roi_atlases3_flat];
     end
 
 
+% Make the flat rois mutually exclusive
+% -------------------------------------------------------------------------
+
+% NOTE: in a probabilistic atlas like canlab2024, rois made of DIFFERENT parcels still
+% share border voxels where both exceed the probability threshold. Each shared
+% voxel goes to the roi with the highest probability. Voxels bordering on
+% regions outside the roi set are not touched, so the union stays the same.
+
+for r = 1:size(roi_atlases_flat,2)
+    if ~any(full(roi_atlases_flat{r}.probability_maps(:)) > 0)
+        error('roi %s has no voxels: its labels match nothing in the atlas at the granularity level requested', roi_atlases_flat{r}.atlas_name);
+    end
+end
+
+for r = 2:size(roi_atlases_flat,2)
+    if compare_space(roi_atlases_flat{1}, roi_atlases_flat{r}) ~= 0 % only if rois come from different atlases
+        roi_atlases_flat{r} = resample_space(roi_atlases_flat{r}, roi_atlases_flat{1});
+    end
+end
+
+roi_probs = cell2mat(cellfun(@(x) full(double(x.probability_maps)), roi_atlases_flat, 'UniformOutput', false));
+is_shared = sum(roi_probs > 0, 2) > 1;
+[~, winning_roi] = max(roi_probs, [], 2);
+
+fprintf('\n%d voxels shared between rois, assigned to the most probable roi\n', sum(is_shared));
+
+for r = 1:size(roi_atlases_flat,2)
+
+    lost = is_shared & roi_probs(:,r) > 0 & winning_roi ~= r;
+
+    if all(lost | roi_probs(:,r) == 0)
+        error('roi %s has no voxels left after resolving overlap: its labels are probably nested in another roi', roi_atlases_flat{r}.atlas_name);
+    end
+
+    if sum(lost) > 0.5 * sum(roi_probs(:,r) > 0)
+        warning('roi %s loses more than half of its voxels to other rois: check whether its labels are partly nested in another roi', roi_atlases_flat{r}.atlas_name);
+    end
+
+    roi_atlases_flat{r}.probability_maps(lost,:) = 0;
+    roi_atlases_flat{r}.dat(lost) = 0;
+
+    fprintf('%s: %d voxels, %d given to another roi\n', roi_atlases_flat{r}.atlas_name, sum(roi_probs(:,r) > 0) - sum(lost), sum(lost));
+
+end
+
+clear r lost
+
+
 % Save your roi atlas objects in maskdir
 %--------------------------------------------------------------------------
 
@@ -418,13 +487,17 @@ roi = 2;
     while roi < (size(roi_atlases_flat,2) + 1)
         
         roi_atlas = merge_atlases(roi_atlas, roi_atlases_flat{roi},'noreplace');
-%           LVO: whether or not 'noreplace' option is chosen or not should
-%           not matter if all regions are from same atlas
+%           'noreplace' makes no difference here, as the rois were made
+%           mutually exclusive above
 
         roi_atlas.labels{roi} = roi_atlases_flat{roi}.atlas_name;
         
         roi = roi+1;
         
+    end
+    
+    if ~isequal(double(unique(roi_atlas.dat(roi_atlas.dat > 0)))', 1:size(roi_atlases_flat,2))
+        error('combined roi atlas has missing labels: at least one roi was emptied in the merge');
     end
     
     if save_combined_roi_atlas_obj
