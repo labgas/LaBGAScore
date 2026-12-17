@@ -3,7 +3,7 @@
 > **Generated file — do not edit.** Regenerate with
 > `LaBGAScore_dep_report('/data/master_github_repos/LaBGAScore')`
 > (see `clean/LaBGAScore_dep_report.m` in LaBGAScore).
-> Generated 2026-12-16 by MATLAB 2021a.
+> Generated 2026-12-17 by MATLAB 2021a.
 
 This document records which **external** functions each file calls and which
 repository those live in. Calls that resolve back into this repository, and
@@ -32,7 +32,7 @@ than guessed:
 | Script | Domain | Depends on | Direct calls | Caveats |
 |---|---|---|---:|---:|
 | `LaBGAScore_atlas_binary_mask_from_atlas` | atlas_mask_tools | CANlab_help_examples, CanlabCore | 7 | 5 |
-| `LaBGAScore_atlas_rois_from_atlas` | atlas_mask_tools | CANlab_help_examples, CanlabCore | 10 | 5 |
+| `LaBGAScore_atlas_rois_from_atlas` | atlas_mask_tools | CANlab_help_examples, CanlabCore | 12 | 5 |
 | `LaBGAScore_check_all_scripts` | clean | — | 0 | 0 |
 | `LaBGAScore_check_display` | clean | — | 0 | 0 |
 | `LaBGAScore_clean_gzip_all_nii` | clean | — | 0 | 0 |
@@ -212,7 +212,7 @@ than guessed:
 
 | Repository | Call edges | Distinct functions |
 |---|---:|---:|
-| CanlabCore | 754 | 76 |
+| CanlabCore | 758 | 76 |
 | spm12 | 208 | 33 |
 | ooFmriDataObjML | 18 | 11 |
 | osprey | 16 | 8 |
@@ -257,8 +257,10 @@ than guessed:
 - `addblobs` *(@fmridisplay)* — `ambiguous_within_repo`, 2 candidates
 - `atlas2region` *(@atlas)*
 - `canlab_results_fmridisplay`
+- `compare_space` *(@fmri_surface_data)* — `ambiguous_within_repo`, 2 candidates
 - `load_atlas`
 - `merge_atlases` *(@atlas)*
+- `resample_space` *(@image_vector)* — `ambiguous_within_repo`, 2 candidates
 - `scn_standard_colors`
 - `select_atlas_subset` *(@atlas)*
 - `threshold` *(@atlas)* — `dotcall`, 5 candidates
