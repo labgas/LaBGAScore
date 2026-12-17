@@ -87,7 +87,13 @@ one predictor, continuous or, since 2026-12-16, binary; calibration in its heade
 group predictor: before, its observed map was the UNADJUSTED two-sample t and the
 Freedman-Lane null removed the covariates without the group, so the map shown was not
 the adjusted effect and the test lost power when group and covariate were correlated.
-Results of group designs with `nuisance_covs` made before that date need a rerun and
+Results of group designs with `nuisance_covs` made before that date need a rerun.
+**Since 2026-12-17 the returned `tfce_dat` is signed** (`sign(t) .* TFCE`; for
+`'twosample'` positive = the higher group code has the higher value, as the GLM's
+group regressor) and `info.t_real` holds the observed t. A two-sided TFCE is
+otherwise `max(TFCE(+t), TFCE(-t)) >= 0`, so clusters lost their direction in
+montages and tables. Inference (`info.TFCE_real`, the null, `p_FWE`) is unsigned and
+unchanged and
 `tfce_fwe_from_null` for max-statistic FWE p-values out of a saved permutation
 null. `tfce_volume` is **shared with `decoding_toolbox/`**, so its inference and
 the SVM pipeline's are the same code.

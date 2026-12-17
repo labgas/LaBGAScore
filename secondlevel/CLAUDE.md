@@ -77,6 +77,16 @@ Without covariates `'twosample'` is unchanged. Affected runs: any prep_3a group 
 `nuisance_covs` and `doTFCE` (audit 2026-12-16: proj_discoverie model_2n/2o and the superseded
 2a-2g; proj_cfs model_2b, whose TFCE was never reported).
 
+**2026-12-17: `tfce_dat` is signed.** Two-sided TFCE is `max(TFCE(+t), TFCE(-t)) >= 0`, and
+`tfce_dat` used to hold exactly that, so c2a/prep_3a drew every cluster in one colour scale and
+listed it under "Positive Effects" (in DISCOVERIE model_2p the "positive" frontal-pole cluster was
+IBS < HC, t = -5.0). `tfce_dat` is now `sign(t) .* TFCE` (one-sided `'neg'`: `-TFCE`), and
+`info.t_real` stores the observed t. For `'twosample'` the internal t is lower code minus higher
+code, so the signed outputs are flipped (`display_sign`): positive = the higher group code is
+higher, matching the GLM's group regressor. Inference uses the unsigned `info.TFCE_real` and is
+bit-identical to before (tested on all four designs, both one-sided tails). c2a v9.0 signs
+results saved before this date from the GLM t-map of the same regressor.
+
 **Also fixed (separate commit): `group_tfce_from_subject_maps.m` permutation schemes.** Both designs
 were producing invalid inference, and neither problem was confined to covariates.
 

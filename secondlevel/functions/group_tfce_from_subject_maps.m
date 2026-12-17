@@ -61,7 +61,11 @@ function [tfce_dat, p_img, info] = group_tfce_from_subject_maps( ...
 % OUTPUTS
 % -------------------------------------------------------------------------
 % tfce_dat : fmri_data_st
-%  - TFCE-transformed group map
+%  - TFCE-transformed group map, SIGNED by the direction of the effect (since
+%    2026-12-17): with 'sidedness' 'two' it is sign(t) .* TFCE, with 'one' and
+%    'tail' 'neg' it is -TFCE ('twosample': positive = the higher group code
+%    has the higher value; the tails themselves keep their old meaning). Use it for display, regions and tables;
+%    significance comes from p_img / info.p_FWE, which use the unsigned TFCE.
 %
 % p_img : statistic_image (type 'p')
 %  - voxelwise TFCE permutation p-values, UNCORRECTED. Counted against each
@@ -69,7 +73,12 @@ function [tfce_dat, p_img, info] = group_tfce_from_subject_maps( ...
 %    multiple comparisons - FDR downstream, or info.p_FWE below.
 %
 % info : struct
-%  - TFCE_real
+%  - TFCE_real : the observed TFCE, UNSIGNED (two-sided: max of TFCE(+t)
+%    and TFCE(-t)); inference is done on this
+%  - t_real : the observed statistic map (t), same voxel order (since
+%    2026-12-17); sign(t_real) is the direction of the effect. For
+%    'twosample' positive means the group with the HIGHER code has the
+%    higher value, as the slope of a GLM on the group code
 %  - TFCE_null
 %  - TFCE_real_max
 %  - TFCE_null_max
@@ -193,10 +202,16 @@ end
 
 grp_vals = [];
 
+display_sign = 1;   % sign of the SIGNED outputs relative to the internal t; -1 for twosample (set below)
 switch design
    case 'onesample'
        assert(isempty(group));
    case 'twosample'
+       % The internal t is grp_vals(1) minus grp_vals(2) (lower code minus
+       % higher code). The SIGNED outputs (tfce_dat, info.t_real) are flipped so
+       % positive means the HIGHER group code has the higher value, as the slope
+       % of a GLM on the group code (e.g. +1 IBS / -1 CFS: positive = IBS > CFS).
+       display_sign = -1;
        assert(~isempty(group), ...
            'design ''twosample'' needs a grouping variable, but group is empty.');
        assert(numel(group)==nSubj, ...
@@ -328,9 +343,21 @@ end
 
 TFCE_real_max = max(tfce_real);
 
+% tfce_dat is the DISPLAY map and carries the direction of the effect: a
+% two-sided TFCE is max(TFCE(+t), TFCE(-t)) >= 0, so the sign is taken from
+% the observed statistic; a one-sided 'neg' test is stored as negative.
+% Inference (TFCE_real, the null, p-values) stays unsigned. (2026-12-17)
+% For 'twosample' the sign is flipped (display_sign, set above) so that
+% positive = the higher group code has the higher value.
+switch sidedness
+    case 'two'
+        tfce_signed = display_sign .* sign(reshape(double(t_real), size(tfce_real))) .* tfce_real;
+    otherwise
+        if strcmp(tail, 'neg'), tfce_signed = -display_sign .* tfce_real; else, tfce_signed = display_sign .* tfce_real; end
+end
 tfce_dat = fmri_dat_subj;
-tfce_dat.dat = single(tfce_real);
-tfce_dat.dat_descrip = sprintf('TFCE (%s, FL)',design);
+tfce_dat.dat = single(tfce_signed);
+tfce_dat.dat_descrip = sprintf('TFCE (%s, FL), signed by the observed statistic',design);
 
 % ============================================================
 % PERMUTATIONS (Freedman–Lane)
@@ -457,7 +484,8 @@ p_img.p  = p_vox;
 % thresholded_fmri_data_from_statistic_image. Do not read .sig as a result.
 p_img.sig = logical(true(size(p_img.dat,1),1));
 
-info.TFCE_real = tfce_real;
+info.TFCE_real = tfce_real;                % unsigned (two-sided: max over both tails); inference uses this
+info.t_real = single(display_sign .* t_real(:)); % observed t, same voxel order; sign = direction (twosample: positive = higher group code higher)
 info.TFCE_null = TFCE_perm;
 info.TFCE_real_max = TFCE_real_max;
 info.TFCE_null_max = TFCE_null_max;
