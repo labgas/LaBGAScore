@@ -1,4 +1,4 @@
-# LaBGAS: read this at the start of every Claude session
+# LaBGAS: instructions for every Claude session on the server
 
 Server-wide instructions for every lab member's Claude Code session on the LaBGAS
 server. `/data/CLAUDE.md` is a symlink to this file, so any session started under
@@ -6,7 +6,7 @@ server. `/data/CLAUDE.md` is a symlink to this file, so any session started unde
 
 ## 1. Read the ground-truth docs first
 
-Before doing anything else in a session, read:
+Before working on LaBGAS code, data or a study project, read:
 
 - **LaBGAScore**: `/data/master_github_repos/LaBGAScore/CLAUDE.md` and `README.md`.
 - **CANlab_help_examples (LaBGAS fork)**: only
@@ -32,7 +32,9 @@ Numbers in these docs are dated measurements. Re-derive them before relying on t
 ## 2. How to work
 
 1. Ask for clarification when the request is underspecified; do not guess.
-2. Once the task is clear, show a plan and get approval before executing.
+2. Before changing code, data or shared repositories, show a plan and get approval.
+   Questions, read-only checks and drafts need no plan. An approval covers the
+   actions and targets it names; ask again for anything new.
 3. Never delete files, drop annexed content or push to GIN without explicit approval.
    Read the project `CLAUDE.md` on its GIN policy first: content missing from GIN is
    often missing by decision.
