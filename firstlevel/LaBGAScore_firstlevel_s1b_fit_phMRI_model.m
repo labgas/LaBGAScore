@@ -100,7 +100,7 @@ LaBGAS_options.subjs2analyze = {}; % enter subjects separated by comma if you on
 
 % required options
 LaBGAS_options.mandatory.spikes_percent_threshold=0.15;
-LaBGAS_options.movement_reg_quadratic = true; % change to false if you don't want to add quadratic terms for movement parameters and their first-order derivatives
+LaBGAS_options.movement_reg_quadratic = false; % default false since 2026-12-22 (motion regressor audit, firstlevel/VALIDATION.md); change to true to add quadratic terms for movement parameters and their first-order derivatives (24 instead of 12 columns)
 
 % spike options, only used if phDSGN.model_spikes is true
 LaBGAS_options.spikes.spike_additional_vols=0; % OPTIONAL, NOT RECOMMENDED TO TURN ON

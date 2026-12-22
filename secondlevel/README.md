@@ -1,13 +1,14 @@
 # secondlevel — group-level statistics, MVPA/ML pipelines, TFCE, and reporting
 
-The library the group-level analyses are built from: 48 functions, 7 template
+The library the group-level analyses are built from: 55 functions, 8 template
 scripts, and the repo's only class. Most of it is called from the second-level
 templates in the [`CANlab_help_examples`](https://github.com/labgas/CANlab_help_examples)
 LaBGAS fork rather than run directly from here.
 
-This is an **index**. Seven standalone guides already cover the ML pipelines in
-depth, and `CLAUDE.md` in this folder covers the design and audit history — both
-are authoritative for their subjects and are not restated here.
+This is an **index**. Seven standalone guides cover the ML pipelines in depth and are
+not restated here. The evidence behind the defaults (benchmarks, null calibrations,
+defects found and when they were fixed) is in [`VALIDATION.md`](VALIDATION.md); what
+not to break when editing is in [`CLAUDE.md`](CLAUDE.md).
 
 ---
 
@@ -17,7 +18,8 @@ are authoritative for their subjects and are not restated here.
 |---|---|
 | to run PLSR, PLS-DA or Elastic Net on neuroimaging data | the pipeline guide for that method (table below) |
 | to understand or adapt the diagnostic plots | the plotting guide for that method |
-| the design of the ML family, the layer contracts, the audit history | [`CLAUDE.md`](CLAUDE.md) in this folder |
+| the measurements behind a default, or whether an old result needs a rerun | [`VALIDATION.md`](VALIDATION.md) |
+| the design of the ML family, the layer contracts, what not to break | [`CLAUDE.md`](CLAUDE.md) in this folder |
 | how a study's second level is actually driven | that repo's `Second_level_analysis_template_scripts/README.md` |
 | everything else in here | this file |
 
@@ -35,12 +37,12 @@ are authoritative for their subjects and are not restated here.
 Spelled out in full in [`CLAUDE.md`](CLAUDE.md); the short version, because
 mixing them up is the easiest mistake here:
 
-- **`scripts/`** (7) — templates to be **copied into a study's `code` subdataset
+- **`scripts/`** (8) — templates to be **copied into a study's `code` subdataset
   and edited**, not library code. They are not standalone: they `load` `.mat`
   files from an earlier pipeline step and assume workspace variables other
   scripts set. Editing one changes the template for future studies, not any
   running analysis.
-- **`functions/`** (48) — generic, study-agnostic library code, called from
+- **`functions/`** (55) — generic, study-agnostic library code, called from
   `scripts/` here and from adapted copies in study repos. Safe to fix in place —
   and a behaviour change propagates to every caller, in every repo.
 - **`classes/ProgressTracker.m`** (1) — the repo's only class. A `handle`
@@ -50,28 +52,28 @@ mixing them up is the easiest mistake here:
 > **Build these from the repo, not from another study's copies.** Copying a
 > previous study's renamed scripts and search-replacing the prefix is tempting,
 > because they already carry the study-specific settings - but those copies were
-> frozen when made and drift. Measured 2026-10-01, one study's second-level copies
-> were 66-628 lines behind the current templates, two of them
-> `core_scripts_to_run_without_modifying` missing more than half their current
-> content plus two upstream fixes. Download fresh and port only the genuinely
-> study-specific values; check the template's history
+> frozen when made and drift, by hundreds of lines and missing upstream fixes
+> ([measured](VALIDATION.md#building-from-the-repo)). Download fresh and port only
+> the genuinely study-specific values; check the template's history
 > (`git log -L '/^<option> /,+1:<file>'`) to tell a real study choice from a
 > default that has since moved on.
 
 ## What is in `functions/`
 
-### The ML pipeline family (~30 files)
+### The ML pipeline family (35 files)
 
 Four pipelines — `PLSR_neuroimaging_pipeline`, `PLSDA_neuroimaging_pipeline`,
 `PLSDA_paired_neuroimaging_pipeline`, `ENet_neuroimaging_pipeline` — three
 matching `plot_*_diagnostics_neuroimaging` plotters, and the shared machinery
-they sit on: cross-validation (`quickCV_*`, `quickGroupedCV`, `makeGroupedFolds`), the
-global-signal baseline (`computeGlobalFeature`, `globalBaselineCV`,
-`globalBaselineInference`, `globalBootstrapOOB`), out-of-bag bootstrap (`bootstrapOOB_*`), in-fold
-preprocessing (`foldPreprocess`, `applyScaling`, `residualizeFold`,
-`residualizeY`), hyperparameter selection (`selectENetHyperparams`,
-`enetLambdaGrid`, `capLV`), and input validation (`validateCovariates`,
-`validateAtlasLabels`, `warnUnknownOptions`).
+they sit on: cross-validation (`quickCV_*`, `quickGroupedCV`, `makeGroupedFolds`,
+`swapWithinSubjectLabels`), the global-signal baseline (`computeGlobalFeature`,
+`globalBaselineCV`, `globalBaselineInference`, `globalBootstrapOOB`), out-of-bag
+bootstrap (`bootstrapOOB_*`), in-fold preprocessing (`foldPreprocess`,
+`applyScaling`, `residualizeFold`, `residualizeY`), hyperparameter selection
+(`selectENetHyperparams`, `enetLambdaGrid`, `capLV`), input validation
+(`validateCovariates`, `validateAtlasLabels`, `warnUnknownOptions`),
+reproducible `parfor` streams (`setParforStream`), and `logitSafe` (a logit
+clamped away from 0 and 1, for scoring Elastic Net probabilities with `perfcurve`).
 
 Read the guides above before touching any of these. The one invariant worth
 stating here: **preprocessing that could see the outcome happens inside the
@@ -82,37 +84,39 @@ fold**, which is what `foldPreprocess` and `residualizeFold` exist to enforce.
 `tfce_transform_3d` → `tfce_volume` → `tfce_one_fmri_dat`, with
 `group_tfce_from_subject_maps` for group TFCE from subject-level maps
 (designs `'onesample'`, `'twosample'` and, since 2026-10-27, `'regression'` for
-one predictor, continuous or, since 2026-12-16, binary; calibration in its header).
-**Since 2026-12-16 `'twosample'` with covariates runs as `'regression'`** with a 0/1
-group predictor: before, its observed map was the UNADJUSTED two-sample t and the
-Freedman-Lane null removed the covariates without the group, so the map shown was not
-the adjusted effect and the test lost power when group and covariate were correlated.
-Results of group designs with `nuisance_covs` made before that date need a rerun.
-**Since 2026-12-17 the returned `tfce_dat` is signed** (`sign(t) .* TFCE`; for
-`'twosample'` positive = the higher group code has the higher value, as the GLM's
-group regressor) and `info.t_real` holds the observed t. A two-sided TFCE is
-otherwise `max(TFCE(+t), TFCE(-t)) >= 0`, so clusters lost their direction in
-montages and tables. Inference (`info.TFCE_real`, the null, `p_FWE`) is unsigned and
-unchanged and
-`tfce_fwe_from_null` for max-statistic FWE p-values out of a saved permutation
+one predictor, continuous or, since 2026-12-16, binary; calibration in its header),
+and `tfce_fwe_from_null` for max-statistic FWE p-values out of a saved permutation
 null. `tfce_volume` is **shared with `decoding_toolbox/`**, so its inference and
 the SVM pipeline's are the same code.
+
+- **Since 2026-12-16 `'twosample'` with covariates runs as `'regression'`** with a
+  0/1 group predictor, so the map is the covariate-adjusted group effect.
+- **Since 2026-12-17 the returned `tfce_dat` is signed** (`sign(t) .* TFCE`; for
+  `'twosample'` positive = the higher group code has the higher value, as the GLM's
+  group regressor), and `info.t_real` holds the observed t. Inference
+  (`info.TFCE_real`, the null, `p_FWE`) is unsigned.
+- **Rerun** any TFCE result from before the 2026 TFCE overhaul, and group designs
+  with `nuisance_covs` made before 2026-12-16
+  ([what was wrong](VALIDATION.md#the-tfce-stack)).
 
 TFCE already integrates cluster extent into the statistic, so **do not add a
 cluster-extent threshold on top of it** — that removes signal the correction has
 already accounted for.
 
-### Thresholding, tables and display (7 files)
+<a id="thresholding-tables-and-display-7-files"></a>
+
+### Thresholding, tables and display (10 files)
 
 | function | |
 |---|---|
 | `thresholded_fmri_data_from_statistic_image.m` | thresholded `fmri_data` from a `statistic_image` |
 | `thresholded_fmri_data_from_pval_nii.m` | the same from a p-value NIfTI |
+| `maskToSignificant.m` | the shared step both of those use, so a range threshold keeps exactly the significant voxels rather than every voxel whose statistic falls in their range ([measured](VALIDATION.md#thresholding-tables-and-display)) |
 | `LaBGAScore_region_table.m` | `@region/table` vendored with two upstream defects removed — see below |
 | `LaBGAScore_region_table_safe.m` | three-output wrapper, so one undisplayable contrast does not abort a whole report |
 | `LaBGAScore_blob_montage.m` | overview + regioncenters montages. Display only: it draws, it does not threshold, label or tabulate. Skips regioncenters above 21 regions, where one titled panel per region stops being readable |
 | `dice_statistic_image.m`, `dice_statistic_image_by_roi.m` | Dice overlap between two thresholded maps, whole-image and per-ROI. Both threshold with strict `<` and return **`NaN`, not 0**, where neither map has a suprathreshold voxel |
-| `LaBGAScore_bf_regression.m` | JZS Bayes factor (2·ln BF10) per GLM regressor from its t-map, with the regressor's **effective n from the design** (residualised on the other columns; prior on Cohen's d for a binary regressor, on the standardised slope for a continuous one, one-sample for the intercept). Replaces `estimateBayesFactor(t,'t')` in prep_3a v9.6, which treated every t as a one-sample test with all N and so overstated the evidence for H0 of between-subject effects (proj_cfs model_2c_IOM, 23 vs 47: floor BF10 0.131 instead of 0.259) |
+| `LaBGAScore_bf_regression.m` | JZS Bayes factor (2·ln BF10) per GLM regressor from its t-map, with the regressor's **effective n from the design** (residualised on the other columns; prior on Cohen's d for a binary regressor, on the standardised slope for a continuous one, one-sample for the intercept). Replaces `estimateBayesFactor(t,'t')` in prep_3a v9.6, which treated every t as a one-sample test with all N and so overstated the evidence for H0 of between-subject effects ([example](VALIDATION.md#thresholding-tables-and-display)) |
 | `LaBGAScore_dice_conjunction.m` | **signed** Dice (positive, negative, both) and CanlabCore conjunction of two t-maps at every threshold of a range: uncorrected p, FDR q, FWE p (e.g. TFCE p_FWE) and **proportional** (top x% of voxels by \|t\| in each map, so Dice no longer depends on the maps' power). `dice_statistic_image` alone counts opposite-sign voxels as overlap. Checks that the conjunction's voxel count equals the signed overlap. Called by the fork's `c2i_dice_conjunction.m` |
 
 **Two things about `LaBGAScore_region_table` that change what a number means:**
@@ -133,9 +137,15 @@ stored value: `BF10 = exp(v/2)`, never `exp(v)`.**
 
 `LaBGAScore_pdm_report` and `LaBGAScore_pdm_report_image` in `functions/`. The
 latter reports from an already-written `PDM*.nii`, so a report can be rebuilt
-from existing results without refitting the bootstrap. (A top-level
-`LaBGAScore_pdm_regenerate_reports.m`, which did that for a hardcoded list of
-since-deleted models, was removed on 2026-10-26; it is in git history.)
+from existing results without refitting the bootstrap.
+
+### Other helpers (3 files)
+
+| function | |
+|---|---|
+| `LaBGAScore_c2a_region_file.m` | finds the file holding c2a's region objects: `c2a_regions_<results file>` (c2a v8.6 and later), else the prep_3a results file if it still holds them; says which, or that neither exists |
+| `LaBGAScore_cluster_key.m` | stable column names `r<region_index>_<label>` and a key table (size, peak/centre mm, statistic, source) for extracted clusters, so a column maps onto one row of c2a's report |
+| `LaBGAScore_yeojohnson.m` | Yeo-Johnson power transform with lambda by maximum likelihood, for skewed variables with negative values (Box-Cox needs strictly positive input); output standardised to mean 0 / sd 1 |
 
 ## `scripts/`
 
@@ -176,8 +186,6 @@ Toolbox** for the ML family. Neither CANlab repo is vendored.
 
 ## Status
 
-The ML pipeline family and `group_tfce_from_subject_maps` were overhauled, and
-the remaining `functions/` files were then audited — nine hard errors and three
-silently-wrong-output findings, **all now fixed or resolved**, with
-`secondlevel/functions/` reporting no parse errors and no unsuppressed Code
-Analyzer messages. [`CLAUDE.md`](CLAUDE.md) has the itemised history.
+The ML pipeline family and `group_tfce_from_subject_maps` were overhauled and the
+remaining `functions/` files audited; every finding is fixed or resolved
+([audit](VALIDATION.md#audit-status)).

@@ -222,7 +222,7 @@ LaBGAS_options.mandatory.spike_def = 'fMRIprep';
 LaBGAS_options.mandatory.omit_spike_trials = 'no';
 LaBGAS_options.mandatory.spikes_percent_threshold=0.15;
 LaBGAS_options.mandatory.vif_thresh=2;
-LaBGAS_options.movement_reg_quadratic = false; % change to false if you don't want to add quadratic terms for movement parameters and their first-order derivatives
+LaBGAS_options.movement_reg_quadratic = false; % change to true to add quadratic terms for movement parameters and their first-order derivatives
 
 LaBGAS_options.subjs2analyze = sort({}); % enter subjects separated by comma if you only want to analyze selected subjects e.g. sort({'sub-01','sub-02'}); leave cell array empty or comment out to loop over all subjects
 

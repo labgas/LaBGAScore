@@ -7,7 +7,8 @@ ready-made gray-matter and brain masks that the rest of the pipeline defaults to
 families the trailing number is a **threshold**, so a **higher number means a
 smaller, sparser, more conservative mask** — never a more liberal one. All masks
 within a family are strictly nested. The measured voxel counts are in
-[The bundled masks](#the-bundled-masks) below.
+[The bundled masks](#the-bundled-masks) below; how they and the script fixes were
+verified is in [`VALIDATION.md`](VALIDATION.md).
 
 ---
 
@@ -111,28 +112,13 @@ them in (`granularity1`, `granularity2`, `granularity3`). For
 switch one off is `labelsN = {}` — in the ROI script, emptying `roi_namesN` and
 `roi_bilateral_idxN` alongside it. Since v3.3 / v1.6 the scripts skip an empty
 level and say so; emptying *all* of them errors rather than writing a mask of
-nothing.
-
-Before those versions, emptying a level did not work, and the error pointed away
-from the cause:
-
-```
-Error using atlas/threshold
-Empty or invalid .probability_maps. Cannot threshold
-```
-
-`select_atlas_subset` loops over the strings it is given, so `{}` matches nothing
-and hands back a 0-region atlas, which `threshold` then rejects. Note that a
-per-block `isempty` guard would not have been enough on its own: the merge seeded
-unconditionally from the first level, so a mask whose *first* level is the empty
-one failed a second way.
+nothing. Older study copies fail on an empty level with *"Empty or invalid
+.probability_maps"* ([why](VALIDATION.md#granularity-levels)): take a fresh copy.
 
 **Labels are matched by substring, and matched within one level only.** A label
 that exists in the atlas but at a different granularity than the one you asked
-for matches nothing — the failure the `strict_labels` check now catches. The
-real case: `insula_anterior_L` and `insula_operculum_L` exist in
-`canlab2024_fine_2mm` only at `labels_4`, so requesting them at `labels_3`
-contributed no parcels at all, and before v3.3 did so in silence.
+for matches nothing — the failure the `strict_labels` check now catches (the
+insula case that prompted it is in [`VALIDATION.md`](VALIDATION.md#granularity-levels)).
 
 ### Overlapping ROIs
 
@@ -142,13 +128,9 @@ Levels are **nested**, so a coarse label can contain a finer one. In
 the threshold in the same border voxel, so ROIs built from different parcels
 overlap too.
 
-In the ROI script this mattered. `prep_3a` merges the flat ROIs with
-`'noreplace'`, so a voxel shared by two ROIs was kept only by the first. An ROI
-nested in an earlier one lost all its voxels, and `apply_parcellation` then
-renumbered the remaining labels, so **every later ROI mean was saved under the
-wrong name** and the last columns were `NaN`. In bitter-reward model_3, `mINS`
-(`Ctx_MI`) was nested in `aINS`: the columns named `mINS` held pACC, and the pACC
-columns were empty.
+In the ROI script this mattered: before v1.7, an ROI nested in an earlier one
+lost its voxels in `prep_3a`'s merge and **every later ROI mean was saved under the
+wrong name** ([the mechanism and the bitter-reward case](VALIDATION.md#overlapping-rois)).
 
 Since v1.7 the flat ROIs are mutually exclusive: each shared voxel goes to the ROI
 with the highest probability. The script errors if that leaves an ROI empty, or if
@@ -202,9 +184,8 @@ the names. `ml` is in-mask volume in millilitres (nonzero voxels × voxel volume
 ### Gray-matter masks
 
 The trailing number is the **gray-matter probability threshold × 100**, applied to
-the bundled `tpl-MNI152NLin2009cAsym_res-01_label-GM_probseg.nii`. Verified: the
-voxel count of each mask matches thresholding that probseg at the stated value,
-exactly, at every threshold.
+the bundled `tpl-MNI152NLin2009cAsym_res-01_label-GM_probseg.nii`
+([verified](VALIDATION.md#gray-matter-masks)).
 
 **1 mm grid** (193×229×193, 1 mm³ voxels) — thresholds of the fMRIPrep template GM probability map:
 
@@ -252,17 +233,9 @@ the template brain mask**:
 | `brain_mask_fmriprep20_template_1000.nii` | `_0` ∩ (T1w ≥ 1000) | 1,886,414 | 1886.4 | 160 voxels (0.008%) |
 | `brain_mask_fmriprep20_template_1800.nii` | `_0` ∩ (T1w ≥ 1800) | 1,882,234 | 1882.2 | 4,340 voxels (0.23%) |
 
-How this was established, since the names do not say it:
-
-- `_0` is **byte-for-byte identical** to templateflow's
-  `tpl-MNI152NLin2009cAsym_res-01_desc-brain_mask` — same 1,886,574 voxels, zero
-  differing. So `_0` means "no intensity threshold applied".
-- `_1000` is **exactly** `_0 ∩ (T1w ≥ 1000)`; the minimum T1w value inside it is
-  precisely 1000.
-- `_1800` matches `_0 ∩ (T1w ≥ 1800)` to within **2 voxels out of 1.88 million**
-  (its minimum interior T1w value is 1799), so 1800 is plainly the intended
-  threshold and the residual is rounding.
-- All three are strictly nested: `_1800` ⊂ `_1000` ⊂ `_0`.
+`_0` is templateflow's `desc-brain_mask` itself, and all three are strictly
+nested: `_1800` ⊂ `_1000` ⊂ `_0` (how this was established:
+[`VALIDATION.md`](VALIDATION.md#brain-masks)).
 
 **So higher is sparser here too — but the difference is negligible.** Going from
 `_0` to `_1800` removes under a quarter of one percent of voxels, at the rim

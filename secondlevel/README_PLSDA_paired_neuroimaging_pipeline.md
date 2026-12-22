@@ -80,7 +80,8 @@ results.permutation_p
 AUC from `quickGroupedCV`, the same estimator that generates the null — rather
 than against `results.AUC`, which comes from repeated nested CV. Comparing two
 different estimators across the two sides of a p-value is what produced a
-measured false-positive rate near 40 % at α = 0.05 elsewhere in the family. The
+measured false-positive rate near 40 % at α = 0.05 elsewhere in the family
+([VALIDATION.md](VALIDATION.md#the-p-value-uses-a-matched-estimator)). The
 convention is `(sum(perm >= obs) + 1) / (nValid + 1)`, so p is never exactly zero.
 
 `results.AUC` remains the number to report as performance.

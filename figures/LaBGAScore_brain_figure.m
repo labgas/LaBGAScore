@@ -400,7 +400,7 @@ function [fig, o, info] = LaBGAScore_brain_figure(obj, varargin)
 % - Surfaces are lit 3-D patches. In pdf/svg output they are always raster,
 %   whatever 'vector' says.
 % - Headless MATLAB has no OpenGL and renders with painters. Both renderers
-%   were compared on the LaBGAS server; see figures/README.md.
+%   were compared on the LaBGAS server; see figures/VALIDATION.md.
 % - Blobs past the cortical edge are usually resolution, not misregistration:
 %   a 2-3 mm voxel drawn on the 1 mm underlay overhangs it. Data in another
 %   space (e.g. older SPM/MNI152NLin6Asym data on the 2009cAsym default)

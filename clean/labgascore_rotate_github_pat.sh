@@ -30,7 +30,7 @@
 #
 #   The token in ~/.config/gh/hosts.yml is invalid.
 #
-# Note also that with http.<github>.proactiveAuth set (see README.md, "GitHub
+# Note also that with http.<github>.proactiveAuth set (see README_annex_github.md, "GitHub
 # authentication"), an expired token breaks READS as well as pushes: git demands
 # a credential for public repos instead of falling back to anonymous, so
 # headless fetches hang or fail rather than quietly working.

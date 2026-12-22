@@ -36,9 +36,10 @@
 %   the correct format to the run-specific directories for each subject
 %   NOTE: by default we use the following noise regressors
 %       a) global CSF signal
-%       b) 24 head motion parameters
-%           a. six directions and their derivatives, z-scored
-%           b. quadratic terms for the above
+%       b) 12 head motion parameters: six directions and their
+%          derivatives, z-scored; 24 with the quadratic terms of both if
+%          LaBGAS_options.movement_reg_quadratic is true (default false
+%          since 2026-12-22, see firstlevel/VALIDATION.md)
 %           NOTE: for more info: https://canlab.github.io/_pages/tutorials/html/first_level_spm12.html
 %       c) dummy spike regressors
 %

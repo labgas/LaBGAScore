@@ -1,161 +1,170 @@
-# ENet Neuroimaging Pipeline
+# ENet_neuroimaging_pipeline — User Guide
 
-Robust **Elastic Net classification pipeline** for neuroimaging feature
-matrices.
+## Overview
 
-This repository provides **ENet_neuroimaging_pipeline**, a generic
-implementation for neuroimaging feature matrices. Study-specific
-adaptations (e.g. a tracer-specific TSPO PET version) may exist in a
-given study's own `code` subdataset, built on top of this generic
-template.
+`ENet_neuroimaging_pipeline` implements a robust **Elastic Net regularized
+classification** pipeline for neuroimaging feature matrices, using repeated nested
+cross-validation, permutation testing, and out-of-bag bootstrap uncertainty estimation.
 
-The pipeline implements **Elastic Net regularized classification** using
-repeated nested cross‑validation, permutation testing, and out‑of‑bag
-bootstrap uncertainty estimation.
+This is a generic implementation. Study-specific adaptations (e.g. a tracer-specific
+TSPO PET version) may exist in a given study's own `code` subdataset, built on top of
+this generic template.
 
-It is designed for **small to moderate sample size neuroimaging
-datasets** where feature dimensionality can approach or exceed sample
-size.
-
-------------------------------------------------------------------------
-
-# Overview
+It is designed for **small to moderate sample size neuroimaging datasets** where feature
+dimensionality can approach or exceed sample size.
 
 Elastic Net combines:
 
--   **L1 (lasso) regularization** → feature selection
--   **L2 (ridge) regularization** → shrinkage and stability
+- **L1 (lasso) regularization** → feature selection
+- **L2 (ridge) regularization** → shrinkage and stability
 
 This combination allows models to:
 
--   handle **high‑dimensional data (p ≥ n)**
--   perform **automatic feature selection**
--   reduce **overfitting**
--   provide **interpretable feature weights**
+- handle **high-dimensional data (p ≥ n)**
+- perform **automatic feature selection**
+- reduce **overfitting**
+- provide **interpretable feature weights**
 
 Typical neuroimaging inputs include:
 
--   PET ROI binding values
--   fMRI ROI beta estimates
--   cortical thickness / morphometry
--   functional connectivity edges
--   graph metrics
--   multimodal ROI feature matrices
+- PET ROI binding values
+- fMRI ROI beta estimates
+- cortical thickness / morphometry
+- functional connectivity edges
+- graph metrics
+- multimodal ROI feature matrices
 
-------------------------------------------------------------------------
+---
 
-# Pipeline Architecture
+## Pipeline Architecture
 
-The pipelines estimate predictive performance using **repeated nested
-cross‑validation**.
+The pipeline estimates predictive performance using **repeated nested cross-validation**.
 
-## Outer Cross‑Validation
+### Outer Cross-Validation
 
 Purpose: estimate **generalization performance**.
 
 Workflow:
 
-1.  Split data into **K folds**
-2.  Train model on **K−1 folds**
-3.  Test on the **held‑out fold**
+1. Split data into **K folds**
+2. Train model on **K−1 folds**
+3. Test on the **held-out fold**
 
 Metrics:
 
--   AUC (primary metric)
--   accuracy
--   sensitivity
--   specificity
+- AUC (primary metric)
+- accuracy
+- sensitivity
+- specificity
 
-------------------------------------------------------------------------
+---
 
-## Inner Cross‑Validation
+### Inner Cross-Validation
 
-Purpose: tune Elastic Net hyperparameters:
+Purpose: tune the Elastic Net hyperparameters:
 
--   **alpha** -- L1 vs L2 regularization balance
--   **lambda** -- regularization strength
+- **alpha** — L1 vs L2 regularization balance
+- **lambda** — regularization strength
 
-For each outer training fold:
+For each outer training fold (`selectENetHyperparams`):
 
-1.  Evaluate the **alpha × lambda grid**
-2.  Select combination with **highest inner‑CV AUC**
+1. Evaluate the **alpha × lambda grid** in every inner fold, each fold preprocessing
+   itself
+2. Average the inner-CV AUC **across inner folds** for each (alpha, lambda)
+3. Select by `opts.tuneRule`: `'1se'` (default) takes the most regularized pair whose
+   fold-averaged AUC is within one standard error of the best; `'max'` the plain argmax
+4. Refit once on the whole outer training fold at the selected pair
 
-------------------------------------------------------------------------
+The lambda path is the same `opts.lambdaGrid` in the nested CV, the bootstrap and the
+permutation null (`enetLambdaGrid`).
 
-## Repeated Cross‑Validation
+---
 
-The outer CV procedure is repeated **nRepeats times**.
+### Repeated Cross-Validation
+
+The outer CV procedure is repeated **nRepeats** times.
 
 Benefits:
 
--   reduces variance of performance estimates
--   enables feature stability analysis
--   improves reliability of interpretation
+- reduces variance of performance estimates
+- enables feature stability analysis
+- improves reliability of interpretation
 
-------------------------------------------------------------------------
+---
 
-# Input Data Structure
+## Input Data Structure
 
-## Feature Matrix
+### Feature Matrix
 
-X : \[n × p\]
+```
+X : [n × p]
+```
 
-  Dimension   Meaning
-  ----------- --------------------
-  n           number of subjects
-  p           number of features
+| Dimension | Meaning |
+|-----------|--------|
+| n | number of subjects |
+| p | number of features |
 
 Example features:
 
--   PET ROI binding
--   fMRI ROI beta estimates
--   cortical thickness
--   connectivity strengths
--   graph metrics
+- PET ROI binding
+- fMRI ROI beta estimates
+- cortical thickness
+- connectivity strengths
+- graph metrics
 
-------------------------------------------------------------------------
+---
 
-## Outcome Vector
+### Outcome Vector
 
-Y : \[n × 1\]
+```
+Y : [n × 1]
+```
 
 Accepted formats:
 
--   numeric
--   logical
--   categorical
--   string
--   cell array of strings
+- numeric
+- logical
+- categorical
+- string
+- cell array of strings
 
 Internally converted to:
 
+```
 yNum = double(Y == max(Y))
+```
 
 The **maximum label becomes the positive class**.
 
-------------------------------------------------------------------------
+---
 
-# Preprocessing
+## Preprocessing
 
-Scaling is performed **inside each cross‑validation fold** to prevent
-data leakage.
+### Scaling
 
-Example (z‑score):
+Scaling is performed **inside each cross-validation fold** to prevent data leakage.
 
-Xtrain_z = (Xtrain − mean(Xtrain)) / std(Xtrain)\
-Xtest_z = (Xtest − mean(Xtrain)) / std(Xtrain)
+Example (z-score):
 
-Scaling options:
+```
+Xtrain_z = (Xtrain − mean(Xtrain)) / std(Xtrain)
+Xtest_z  = (Xtest − mean(Xtrain)) / std(Xtrain)
+```
 
-opts.scale = 'zscore' (default)\
-opts.scale = 'center'\
+Supported scaling modes:
+
+```
+opts.scale = 'zscore'   (default)
+opts.scale = 'center'
 opts.scale = 'none'
+```
 
-For most neuroimaging datasets **z‑score scaling is recommended**.
+For most neuroimaging datasets **z-score scaling is recommended**.
 
-------------------------------------------------------------------------
+---
 
-## Covariate control (fold-wise nuisance regression)
+### Covariate control (fold-wise nuisance regression)
 
 Covariates are regressed out **inside every cross-validation fold**, with the
 nuisance coefficients estimated on the training fold only and then applied to
@@ -182,31 +191,55 @@ learning-curve subsamples. Two consequences worth knowing:
 
 ### Do not pre-residualize
 
-Both calling scripts previously instructed users to residualize the feature
-matrix before running the pipeline. That fits the nuisance model on all
-subjects, so each test fold influences the coefficients later used to transform
-it.
+Residualizing the feature matrix before running the pipeline fits the nuisance
+model on all subjects, so each test fold influences the coefficients later used
+to transform it. Pass the covariates in `opts.covariates` instead.
 
-**The direction of the resulting bias is not the intuitive one.** Measured on
-synthetic data where a covariate drives *all* the apparent association, so that
-the correct answer is chance:
+The bias is not the intuitive one: when a covariate drives all the apparent
+association, full-sample residualization lands far *below* chance, while the
+fold-wise route returns chance. The case for the fold-wise version is that it is
+**unbiased and leakage-free** in both regimes, not that it removes optimism
+([measured](VALIDATION.md#do-not-pre-residualize)).
 
-| route | PLS-DA AUC (chance 0.5) | PLSR Q2 (chance about 0) |
+### Note for classification
+
+Y stays binary, so only X is residualized (`opts.residualizeY` is not offered).
+If a covariate is itself associated with the class, removing it from X also
+removes part of the class signal, so the controlled estimate is **conservative
+by design**.
+
+---
+
+## Hyperparameters
+
+Default settings are designed for **small neuroimaging datasets**.
+
+| Parameter | Default |
+|----------|---------|
+| outerK | 5 |
+| innerK | 4 |
+| nRepeats | 50 |
+| nPerm | 1000 |
+| nBoot | 500 |
+| learningSteps | 6 |
+
+Elastic Net parameters:
+
+| Parameter | Default | Notes |
 |---|---|---|
-| raw X, no control | 0.914 | +0.730 |
-| pre-residualized full matrix | **0.332** | **-0.766** |
-| fold-wise (`opts.covariates`) | **0.525** | **-0.081** |
+| alphaGrid | `[0.05 0.1 0.25 0.5 0.75 0.9 1]` | lasso–ridge mixing: 1 = lasso (sparse), near 0 = ridge-like (dense) |
+| lambdaGrid | `logspace(-3,1,25)` | regularization strength; larger = more shrinkage, more zeros |
+| tuneRule | `'1se'` | inner-CV selection rule, `'1se'` \| `'max'` (see [Inner Cross-Validation](#inner-cross-validation); [measured](VALIDATION.md#elastic-net-hyperparameter-selection)) |
+| selectionTopK | `min(20, max(3, ceil(0.25*p)))` (p = number of features), capped at p−1 | the top-K window used to compute `results.selectionFrequency` |
+| doFinalModel | `false` | add the interpretation-only [final model](#final-model-interpretation-only) |
 
-Full-sample residualization lands far *below* chance, not above: over-removal
-subtracts a component estimated partly from the test fold, which inverts the
-test-fold relationship. This matches the known result that confound regression
-on a full dataset can produce systematically below-chance decoding. Where X
-carries genuine signal beyond the confound, the two routes agree closely
-(0.720 vs 0.731).
+Generic additions:
 
-So the case for the fold-wise version is that it is **unbiased and
-leakage-free**, returning the right answer in both regimes - not that it removes
-optimism.
+| Parameter | Default | Notes |
+|---|---|---|
+| scale | `'zscore'` | scaling mode inside every fold: `'zscore'` \| `'center'` \| `'none'` |
+| globalFun | `'mean'` | global baseline feature: `'mean'` \| `'median'` \| `'weighted'` \| function handle; any other name is an error |
+| globalWeights | `[]` | [p x 1] non-negative weights for `globalFun = 'weighted'` (e.g. voxel counts) |
 
 ### Reproducibility
 
@@ -214,158 +247,143 @@ optimism.
 opts.seed = 1    (default)
 ```
 
-Results are now reproducible from run to run **and independent of parallel pool
-size**. Previously the permutation, bootstrap and learning-curve stages drew
-their randomness on workers, whose streams the client seed never reached; for
-Elastic Net the entire nested-CV stage was affected, so even the headline AUC
-varied between runs.
+Results are reproducible from run to run **and independent of parallel pool
+size**: every `parfor` iteration, including the nested-CV stage, draws from its
+own substream ([history](VALIDATION.md#reproducibility)).
 
 ---
 
-### Note for classification
-
-Y stays binary, so only X is residualized. If a covariate is itself associated
-with the class, removing it from X also removes part of the class signal, so the
-controlled estimate is **conservative by design**.
-
----
-
-
-# Hyperparameters
-
-Default settings are designed for **small neuroimaging datasets**.
-
-  Parameter       Default
-  --------------- ---------
-  outerK          5
-  innerK          4
-  nRepeats        50
-  nPerm           1000
-  nBoot           500
-  learningSteps   6
-
-Elastic Net parameters:
-
-  Parameter       Default
-  --------------- ----------------------------------
-  alphaGrid       \[0.05 0.1 0.25 0.5 0.75 0.9 1\]
-  lambdaGrid      logspace(-3,1,25)
-  selectionTopK   `min(20, max(3, ceil(0.25*p)))` (p = number of features); controls
-                  the top-K window used to compute `results.selectionFrequency`
-
-Generic additions:
-
-  Parameter    Default      Notes
-  ------------ ------------ --------------------------------------------
-  scale        'zscore'     scaling mode inside every fold: 'zscore' \| 'center' \| 'none'
-  globalFun    'mean'       global baseline feature: 'mean' \| 'median' \| 'weighted' \| function handle; any other name is an error
-  globalWeights []          [p x 1] non-negative weights for globalFun = 'weighted' (e.g. voxel counts)
-
-------------------------------------------------------------------------
-
-# Output Structure
+## Output Structure
 
 The pipeline returns a MATLAB structure:
 
+```
 results
+```
 
-## Cross‑validated performance
+### Cross-validated performance
 
--   results.AUC
--   results.AUC_PR (precision-recall AUC; useful when positives are rare)
--   results.ACC
--   results.SENS
--   results.SPEC
--   results.ACC_balanced (mean of sensitivity and specificity; useful under imbalance)
+- `results.AUC`
+- `results.AUC_PR` (precision-recall AUC; useful when positives are rare)
+- `results.ACC`
+- `results.SENS`
+- `results.SPEC`
+- `results.ACC_balanced` (mean of sensitivity and specificity; useful under imbalance)
 
-Fold‑level metrics:
+Fold-level metrics:
 
--   results.allAUC
--   results.allAUC_PR
--   results.allACC
--   results.allSENS
--   results.allSPEC
--   results.allACC_balanced
+- `results.allAUC`
+- `results.allAUC_PR`
+- `results.allACC`
+- `results.allSENS`
+- `results.allSPEC`
+- `results.allACC_balanced`
 
-The **primary performance estimate** is:
+Primary estimate:
 
+```
 results.AUC
+```
 
-------------------------------------------------------------------------
+---
 
-## Hyperparameter Selection
+### Model Selection
 
-results.selectedAlpha\
-results.selectedLambda
+- `results.selectedAlpha`
+- `results.selectedLambda`
+- `results.tuneRule`
+- `results.betaStore`
+- `results.interceptStore`
+- `results.featureWeights`
+- `results.meanFeatureWeight`
 
-------------------------------------------------------------------------
+Elastic Net produces **sparse models**, meaning many coefficients may be exactly zero.
 
-## Model Coefficients
+---
 
-results.betaStore\
-results.interceptStore\
-results.featureWeights\
-results.meanFeatureWeight
+### Final Model (Interpretation Only)
 
-Elastic Net produces **sparse models**, meaning many coefficients may be
-exactly zero.
+Off by default. With `opts.doFinalModel = true` the pipeline additionally fits one
+Elastic Net on all subjects at the median selected alpha (snapped back onto
+`opts.alphaGrid`) and the median selected lambda:
 
-------------------------------------------------------------------------
+- `results.betaFinal`
+- `results.interceptFinal`
+- `results.finalAlpha`
+- `results.finalLambda`
 
-## Feature Stability Metrics
+If that fit fails the pipeline warns and leaves these fields unset. As for the PLS
+pipelines, the final model is for **interpretation only**, not for performance
+evaluation. It is off by default because, for a sparse model, the mean of the CV betas
+(`results.meanFeatureWeight`) is a defensible bagged weight map, whereas a single
+full-data fit commits to one arbitrary support set; the plotter works from the
+CV-averaged weights either way.
 
-results.featureStability\
-results.signStability\
-results.selectionFrequency\
-results.selectionTopK
+---
 
-`selectionTopK` records the actual top-K window used (either
-`opts.selectionTopK` or the auto-computed default) when calculating
-`selectionFrequency`.
+### Feature Importance / Stability
+
+- `results.featureStability`
+- `results.signStability`
+- `results.selectionFrequency`
+- `results.selectionTopK`
+
+`selectionTopK` records the actual top-K window used (either `opts.selectionTopK` or the
+auto-computed default) when calculating `selectionFrequency`.
 
 Interpretation guideline:
 
-  Stability   Interpretation
-  ----------- ----------------
-  \>0.8       highly stable
-  0.4--0.8    moderate
-  \<0.4       unstable
+| Stability | Interpretation |
+|---|---|
+| > 0.8 | highly stable |
+| 0.4–0.8 | moderate |
+| < 0.4 | unstable |
 
-------------------------------------------------------------------------
+---
 
-# Global Baseline Model
+### Other `results` fields
 
-A simple baseline logistic model is also computed using a **global
-feature**:
+| field | meaning |
+|---|---|
+| `covariateInfo` | struct: `.used`, `.names`, `.nCov`, `.rank`, `.residualizeY`, `.order`, `.permScheme`. Records whether fold-wise covariate regression was applied and how. |
+| `quickCV_observed`, `quickCV_observed_PR` | observed statistic computed with the same quick-CV estimator that generates the permutation null. `permutation_p` is tested against this, not against the headline metric ([why](#the-p-value-uses-a-matched-estimator)). |
+| `seed` | the RNG seed actually used; results are reproducible from it and independent of parallel pool size. |
+| `*_global_cv` | cross-validated companion to the in-sample global-signal baseline. Compare the model against the `_cv` value, not the in-sample one ([below](#global-baseline-model)). |
 
+---
+
+## Global Baseline Model
+
+A simple baseline logistic model is also computed using a **global feature**, by default:
+
+```
 mean(X,2)
+```
 
-or
+Output:
 
-median(X,2)
-
-(selectable via `opts.globalFun`)
-
-Outputs:
-
-results.AUC_global\
+```
+results.AUC_global
 results.AUC_PR_global
+```
 
-This helps determine whether **regional information improves
-prediction** beyond global signal.
+This helps determine whether **regional information improves prediction** beyond
+global signal.
 
-The two fields above are computed **in-sample**: the logistic model is fit on
-all subjects and predicts those same subjects, so they are not comparable to the
-cross-validated `results.AUC`. Cross-validated counterparts are now reported
-alongside them, run through the same repeated outer CV:
+The two fields above are computed **in-sample**: the logistic model is fit on all
+subjects and predicts those same subjects, so they are not comparable to the
+cross-validated `results.AUC`. Cross-validated counterparts are now reported alongside
+them, run through the same repeated outer CV:
 
-results.AUC_global_cv\
+```
+results.AUC_global_cv
 results.AUC_PR_global_cv
+```
 
 The in-sample fields are unchanged and retained for continuity. **Compare the
 `_cv` fields against the model**, not the in-sample ones.
 
-## Choosing the global feature
+### Choosing the global feature
 
 `opts.globalFun`, computed by `computeGlobalFeature`:
 
@@ -376,10 +394,9 @@ The in-sample fields are unchanged and retained for continuity. **Compare the
 | `'weighted'` | `X*w/sum(w)` with `w = opts.globalWeights` ([p x 1], non-negative), e.g. the voxel count of each parcel/ROI for a volume-weighted whole-brain value |
 | function handle | `@(X) -> [n x 1]`, for anything else |
 
-Any other value is an error. Until 2026-12-02 an unrecognised name (a typo such
-as `'medain'`) silently fell back to the mean.
+Any other value is an error ([history](VALIDATION.md#global-baseline-model)).
 
-## Testing the global signal, and whether the pattern adds to it
+### Testing the global signal, and whether the pattern adds to it
 
 Two questions, in this order: is there a global effect at all, and does the
 multivariate pattern add to it?
@@ -399,104 +416,116 @@ multivariate pattern add to it?
    the model does not beat the global baseline, and `results.deltaAUC` =
    `AUC - AUC_global_cv` the point estimate.
 
-The permutations use their own random-number substreams (`setParforStream`
-offset 5e6) and the bootstrap reuses the model's own draws, so adding these
-fields changed no existing result: verified field by field, bit-identical, on
-all three pipelines (2026-12-02).
+The global permutations use their own random-number substreams and the
+bootstrap reuses the model's own draws, so these fields leave every other result
+unchanged ([verified](VALIDATION.md#global-baseline-model)).
 
+---
 
-------------------------------------------------------------------------
-
-# Permutation Testing
+## Permutation Testing
 
 Permutation testing evaluates whether performance exceeds chance.
 
 Procedure:
 
-1.  Shuffle outcome labels
-2.  Re‑run cross‑validation
-3.  Compute AUC (and precision-recall AUC)
+1. Shuffle outcome labels
+2. Re-run the quick cross-validated Elastic Net routine
+3. Compute AUC (and precision-recall AUC)
 
 Outputs:
 
-results.allpermAUC\
-results.permAUC\
-results.permutation_p\
-results.allpermAUC_PR\
-results.permAUC_PR\
+```
+results.allpermAUC
+results.permAUC
+results.quickCV_observed
+results.permutation_p
+results.allpermAUC_PR
+results.permAUC_PR
+results.quickCV_observed_PR
 results.permutation_p_PR
+```
 
-------------------------------------------------------------------------
+A healthy null distribution should be **centered near 0.5**.
 
-## The p-value uses a matched estimator
+---
+
+### The p-value uses a matched estimator
 
 `results.permutation_p` is computed against `results.quickCV_observed`, **not**
 against the headline `results.AUC`.
 
-The null distribution is produced by the quick CV routine, while the headline
-number comes from repeated nested CV. Those are two different estimators, and
-the quick routine previously also ran untuned, which overfits permuted data much
-harder than the tuned estimator overfits real data. The null therefore sat far
-below the observed value.
-
-Measured on true-null data, that mismatch produced a **false-positive rate near
-40 % at alpha = 0.05** (mean p 0.10 where it should be about 0.5). Matching the
-estimator on both sides restores calibration; the quick routine now tunes
-internally too, which additionally recovers power.
+The null distribution is produced by the quick CV routine (which tunes alpha and
+lambda internally), while the headline number comes from repeated nested CV.
+Testing one estimator's observed value against the other's null is badly
+miscalibrated, so both sides of the p-value use the quick routine
+([measured](VALIDATION.md#the-p-value-uses-a-matched-estimator)). Likewise
+`results.permutation_p_PR` is computed against `results.quickCV_observed_PR`.
 
 `results.AUC` remains the number to report as performance. The p-value uses
 the `(sum(perm >= obs) + 1) / (nValid + 1)` convention, so it can never be
 exactly zero.
 
-**p-values from runs predating this change are inflated.**
+**p-values from runs predating this change are inflated**, and Elastic Net results
+from before the fold-averaged tuning rule were selected with far too little
+regularization ([details](VALIDATION.md#elastic-net-hyperparameter-selection)).
 
 ---
 
-# Bootstrap Confidence Intervals
+## Bootstrap Confidence Intervals
 
-Uncertainty in AUC is estimated using **out‑of‑bag (OOB) bootstrap
-sampling**.
+Uncertainty in AUC is estimated using **out-of-bag (OOB) bootstrap sampling**.
 
 Procedure:
 
-1.  Sample subjects **with replacement**
-2.  Train model on the **in‑bag sample**
-3.  Evaluate performance on **out‑of‑bag subjects**
-4.  Repeat nBoot times
+1. Sample subjects **with replacement**
+2. Train model on the **in-bag sample**
+3. Tune alpha and lambda within the in-bag sample
+4. Evaluate AUC on the **out-of-bag subjects**
+5. Repeat `nBoot` times
 
 Outputs:
 
-results.allbootAUC\
-results.bootAUC\
+```
+results.allbootAUC
+results.bootAUC
 results.AUC_CI
+```
 
-Because evaluation occurs on **OOB subjects rather than the bootstrap
-sample**, bootstrap estimates are typically **more conservative** than
-naive bootstrap approaches.
+Because evaluation occurs on **OOB subjects rather than the bootstrap sample**,
+bootstrap estimates are typically **more conservative** than naive bootstrap approaches.
 
-Nested cross‑validation remains the **primary performance estimate**.
+Nested cross-validation remains the **primary performance estimate**.
 
-------------------------------------------------------------------------
+---
 
-# Learning Curves
+## Learning Curves
 
 Learning curves estimate how performance changes with **sample size**.
 
-results.learningSizes\
+Outputs:
+
+```
+results.learningSizes
 results.learningAUC
+```
 
-------------------------------------------------------------------------
+Interpretation:
 
-# Summary
+- increasing curve → more data likely improves performance
+- plateau → model approaching its achievable limit
 
-The Elastic Net pipelines provide:
+---
 
--   robust performance estimation
--   automatic feature selection
--   interpretable neuroimaging features
--   permutation‑based statistical inference
--   bootstrap uncertainty estimation
--   feature stability diagnostics
+## Summary
 
-These properties make the pipelines well suited for **small‑sample
-neuroimaging machine‑learning studies**.
+`ENet_neuroimaging_pipeline` provides:
+
+- robust performance estimation
+- automatic feature selection
+- interpretable neuroimaging features
+- permutation-based statistical inference
+- bootstrap uncertainty estimation
+- feature stability diagnostics
+
+These properties make it well suited for **small-sample neuroimaging
+machine-learning studies**.

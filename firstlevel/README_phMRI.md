@@ -142,9 +142,8 @@ lower(...)`), which is why its `sessions` is lowercase while `s2b`'s is not.
 
 **How it fails:** since v1.3 (`s2b`) and v2.3/v1.3 (`s3b`/`s3c`), a mismatch errors.
 `s2b` checks its `sessions` against the covariate file's `Condition` column, and `s3b`/`s3c`
-check theirs against the `phDSGN.sessions` saved by `s1b`. Before that, a mismatch matched
-nothing and the affected contrasts were silently skipped (`s2b`) or filled with `NaN`
-(`s3b`/`s3c`).
+check theirs against the `phDSGN.sessions` saved by `s1b`. Older copies fail silently
+instead ([`VALIDATION.md`](VALIDATION.md#the-sessions-field-behaviour-before-v13)).
 
 If you change `modelingfilesdir`, `nr_dyns`, `start_dyn`, `timebin_length` or `tr` in one
 script, change them in all four — `nr_timebins` is recomputed independently in each, and a
@@ -275,35 +274,7 @@ hand.
 - **Silent skipping.** Missing sessions and missing covariate values produce warnings
   rather than errors. Check the number of contrasts written per subject (`s2b` prints it),
   and the `NaN` count in the results table.
-- **Verified end to end on real data on 2026/10/30**: proj_erythritol_phMRI
-  `model_2_basic`, 20 subjects, 57 runs, 3 subjects with a missing session. The checks
-  were:
-  - Every t-, F- and covariate contrast weight against `SPM.xX.name`.
-  - Spike column counts against fMRIPrep's `motion_outlier` columns (0–113 per run).
-  - Covariate contrast counts and weight values against an independent
-    recomputation from the covariate file.
-  - `s3b`/`s3c` table sizes and NaN patterns.
-
-  Each subject was fitted in its own MATLAB process, 4 in parallel; see
-  "Memory, and running subjects in parallel" in `LaBGAS_fMRI_analysis_workflow.md`
-  before doing the same.
-- **Results predating 2026/10/30 differ** (v1.3 of `s1b`/`s2b`, v2.3/v1.3 of `s3b`/`s3c`):
-  - `s1b` did not drop a missing session's (empty) noise regressors from the contrast
-    weights. In a subject **missing an earlier session**, every t- and F-contrast was offset:
-    in proj_erythritol_phMRI `model_1_basic`, sub-001 (no ses-1) had
-    `erythritol_water_bin_<a>` = erythritol bin a − `trans_x`. Subjects missing only the
-    last session were unaffected.
-  - `s3b`/`s3c` interpolated covariates for session *positions* rather than for the
-    sessions present, so a subject missing an earlier session got the missing session's
-    covariates on the next one: NaN, or the wrong condition's values.
-  - `s1b` ran nothing at all for a subject with a single session (a `continue` before
-    `spm_jobman`), contrary to its own warning.
-  - The template had spikes on while this README said they were off. Check which one a
-    study copy actually ran before describing its noise model.
-- **Results predating 2026/09/02 differ.** That revision fixed: `s2b`'s contrast loop,
-  which started at subject index 3 and so silently skipped the first two included
-  subjects; `s3c`'s results table, which errored outright unless exactly five
-  neurotransmitter maps were selected; a `secondlevel` directory check that tested the
-  `firstlevel` directory instead, so `mkdir` created `secondlevel/` outside DataLad; a
-  subject count taken from the derivatives list rather than the first-level list; and an
-  `fprintf` typo that turned a "no noise files" warning into an error.
+- **Verified end to end on real data on 2026-10-30.** Study copies older than v1.3
+  (`s1b`/`s2b`) or v2.3/v1.3 (`s3b`/`s3c`) need rerunning: results from before that date
+  (and, separately, before 2026-09-02) differ, most for subjects missing an earlier
+  session. What changed and how it was checked: [`VALIDATION.md`](VALIDATION.md#phmri-chain).

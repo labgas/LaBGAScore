@@ -30,11 +30,11 @@ The architecture emphasizes:
 
 ---
 
-# Pipeline Architecture
+## Pipeline Architecture
 
 The pipeline uses **repeated nested cross-validation**.
 
-## Outer Cross-Validation
+### Outer Cross-Validation
 
 Purpose: estimate **generalization performance**.
 
@@ -53,7 +53,7 @@ Metrics:
 
 ---
 
-## Inner Cross-Validation
+### Inner Cross-Validation
 
 Purpose: select the optimal number of **latent variables (LVs)**.
 
@@ -64,7 +64,7 @@ For each outer training fold:
 
 ---
 
-## Repeated Cross-Validation
+### Repeated Cross-Validation
 
 The outer CV procedure is repeated **nRepeats** times.
 
@@ -76,9 +76,9 @@ Benefits:
 
 ---
 
-# Input Data Structure
+## Input Data Structure
 
-## Feature Matrix
+### Feature Matrix
 
 ```
 X : [n × p]
@@ -99,7 +99,7 @@ Example features:
 
 ---
 
-## Outcome Vector
+### Outcome Vector
 
 ```
 Y : [n × 1]
@@ -123,7 +123,9 @@ The **maximum label becomes the positive class**.
 
 ---
 
-# Preprocessing
+## Preprocessing
+
+### Scaling
 
 Scaling is performed **inside each cross-validation fold** to prevent leakage.
 
@@ -146,7 +148,7 @@ For most neuroimaging feature matrices **z-score scaling is recommended**.
 
 ---
 
-## Covariate control (fold-wise nuisance regression)
+### Covariate control (fold-wise nuisance regression)
 
 Covariates are regressed out **inside every cross-validation fold**, with the
 nuisance coefficients estimated on the training fold only and then applied to
@@ -172,42 +174,15 @@ and learning-curve subsamples. Two consequences worth knowing:
 
 ### Do not pre-residualize
 
-Both calling scripts previously instructed users to residualize the feature
-matrix before running the pipeline. That fits the nuisance model on all
-subjects, so each test fold influences the coefficients later used to transform
-it.
+Residualizing the feature matrix before running the pipeline fits the nuisance
+model on all subjects, so each test fold influences the coefficients later used
+to transform it. Pass the covariates in `opts.covariates` instead.
 
-**The direction of the resulting bias is not the intuitive one.** Measured on
-synthetic data where a covariate drives *all* the apparent association (so the
-correct answer is chance):
-
-| route | PLS-DA AUC (chance 0.5) | PLSR Q² (chance ≈ 0) |
-|---|---|---|
-| raw X, no control | 0.914 | +0.730 |
-| pre-residualized full matrix | **0.332** | **−0.766** |
-| fold-wise (`opts.covariates`) | **0.525** | **−0.081** |
-
-Full-sample residualization lands far *below* chance, not above: over-removal
-subtracts a component estimated partly from the test fold, which inverts the
-test-fold relationship. This is the same effect reported for confound
-regression in decoding analyses. Where X carries genuine signal beyond the
-confound the two routes agree closely (0.720 vs 0.731).
-
-So the case for the fold-wise version is that it is **unbiased and
-leakage-free**, returning the right answer in both regimes — not that it
-removes optimism.
-
-### Reproducibility
-
-```
-opts.seed = 1    (default)
-```
-
-Results are now reproducible from run to run **and independent of parallel pool
-size**. Previously the permutation, bootstrap and learning-curve stages drew
-their randomness on workers, whose streams the client seed never reached.
-
----
+The bias is not the intuitive one: when a covariate drives all the apparent
+association, full-sample residualization lands far *below* chance, while the
+fold-wise route returns chance. The case for the fold-wise version is that it is
+**unbiased and leakage-free** in both regimes, not that it removes optimism
+([measured](VALIDATION.md#do-not-pre-residualize)).
 
 ### Note for classification
 
@@ -221,7 +196,7 @@ by design**. That is a property of confound control, not a defect.
 
 ---
 
-# Hyperparameters
+## Hyperparameters
 
 Default settings are designed for **small neuroimaging samples**.
 
@@ -237,9 +212,19 @@ Default settings are designed for **small neuroimaging samples**.
 
 The actual LV cap is constrained by **sample size and matrix rank** within each training fold.
 
+### Reproducibility
+
+```
+opts.seed = 1    (default)
+```
+
+Results are reproducible from run to run **and independent of parallel pool
+size**: every `parfor` iteration draws from its own substream
+([history](VALIDATION.md#reproducibility)).
+
 ---
 
-# Output Structure
+## Output Structure
 
 The pipeline returns a MATLAB structure:
 
@@ -247,7 +232,7 @@ The pipeline returns a MATLAB structure:
 results
 ```
 
-## Cross-validated performance
+### Cross-validated performance
 
 - `results.AUC`
 - `results.AUC_PR` (precision-recall AUC; useful when positives are rare)
@@ -273,7 +258,7 @@ results.AUC
 
 ---
 
-## Model Selection
+### Model Selection
 
 - `results.selectedLV`
 - `results.betaStore`
@@ -282,7 +267,7 @@ results.AUC
 
 ---
 
-## Final Model (Interpretation Only)
+### Final Model (Interpretation Only)
 
 - `results.finalLV`
 - `results.betaFinal`
@@ -293,7 +278,7 @@ results.AUC
 
 ---
 
-## Feature Importance / Stability
+### Feature Importance / Stability
 
 - `results.VIP`
 - `results.meanBeta`
@@ -305,7 +290,18 @@ These metrics help identify **robust contributors across resampling**.
 
 ---
 
-# Global Baseline Model
+### Other `results` fields
+
+| field | meaning |
+|---|---|
+| `covariateInfo` | struct: `.used`, `.names`, `.nCov`, `.rank`, `.residualizeY`, `.order`, `.permScheme`. Records whether fold-wise covariate regression was applied and how. |
+| `quickCV_observed`, `quickCV_observed_PR` | observed statistic computed with the same quick-CV estimator that generates the permutation null. `permutation_p` is tested against this, not against the headline metric ([why](#the-p-value-uses-a-matched-estimator)). |
+| `seed` | the RNG seed actually used; results are reproducible from it and independent of parallel pool size. |
+| `*_global_cv` | cross-validated companion to the in-sample global-signal baseline. Compare the model against the `_cv` value, not the in-sample one ([below](#global-baseline-model)). |
+
+---
+
+## Global Baseline Model
 
 A simple logistic model using:
 
@@ -336,7 +332,7 @@ results.AUC_PR_global_cv
 The in-sample fields are unchanged and retained for continuity. **Compare the
 `_cv` fields against the model**, not the in-sample ones.
 
-## Choosing the global feature
+### Choosing the global feature
 
 `opts.globalFun`, computed by `computeGlobalFeature`:
 
@@ -347,10 +343,9 @@ The in-sample fields are unchanged and retained for continuity. **Compare the
 | `'weighted'` | `X*w/sum(w)` with `w = opts.globalWeights` ([p x 1], non-negative), e.g. the voxel count of each parcel/ROI for a volume-weighted whole-brain value |
 | function handle | `@(X) -> [n x 1]`, for anything else |
 
-Any other value is an error. Until 2026-12-02 an unrecognised name (a typo such
-as `'medain'`) silently fell back to the mean.
+Any other value is an error ([history](VALIDATION.md#global-baseline-model)).
 
-## Testing the global signal, and whether the pattern adds to it
+### Testing the global signal, and whether the pattern adds to it
 
 Two questions, in this order: is there a global effect at all, and does the
 multivariate pattern add to it?
@@ -370,17 +365,13 @@ multivariate pattern add to it?
    the model does not beat the global baseline, and `results.deltaAUC` =
    `AUC - AUC_global_cv` the point estimate.
 
-The permutations use their own random-number substreams (`setParforStream`
-offset 5e6) and the bootstrap reuses the model's own draws, so adding these
-fields changed no existing result: verified field by field, bit-identical, on
-all three pipelines (2026-12-02).
+The global permutations use their own random-number substreams and the
+bootstrap reuses the model's own draws, so these fields leave every other result
+unchanged ([verified](VALIDATION.md#global-baseline-model)).
 
 ---
 
-
----
-
-# Permutation Testing
+## Permutation Testing
 
 Permutation testing evaluates whether predictive performance exceeds chance.
 
@@ -395,9 +386,11 @@ Outputs:
 ```
 results.allpermAUC
 results.permAUC
+results.quickCV_observed
 results.permutation_p
 results.allpermAUC_PR
 results.permAUC_PR
+results.quickCV_observed_PR
 results.permutation_p_PR
 ```
 
@@ -405,21 +398,17 @@ A healthy null distribution should be **centered near 0.5**.
 
 ---
 
-## The p-value uses a matched estimator
+### The p-value uses a matched estimator
 
 `results.permutation_p` is computed against `results.quickCV_observed`, **not**
 against the headline `results.AUC`.
 
-The reason: the null distribution is produced by the quick CV routine, while the
-headline number comes from repeated nested CV. Those are two different
-estimators, and the quick routine previously also ran untuned (maximum latent
-variables), which overfits permuted data much harder than the tuned estimator
-overfits real data. The null therefore sat far below the observed value.
-
-Measured on true-null data, that mismatch produced a **false-positive rate near
-40 % at alpha = 0.05** (mean p 0.10 where it should be about 0.5). Matching the
-estimator on both sides restores calibration; the quick routine now also tunes
-internally, which additionally recovers power.
+The null distribution is produced by the quick CV routine (which tunes the
+number of LVs internally), while the headline number comes from repeated nested
+CV. Testing one estimator's observed value against the other's null is badly
+miscalibrated, so both sides of the p-value use the quick routine
+([measured](VALIDATION.md#the-p-value-uses-a-matched-estimator)). Likewise
+`results.permutation_p_PR` is computed against `results.quickCV_observed_PR`.
 
 `results.AUC` remains the number to report as performance. The p-value uses
 the `(sum(perm >= obs) + 1) / (nValid + 1)` convention, so it can never be
@@ -429,7 +418,7 @@ exactly zero.
 
 ---
 
-# Bootstrap Confidence Intervals
+## Bootstrap Confidence Intervals
 
 Uncertainty in AUC is estimated using **out-of-bag (OOB) bootstrap sampling**.
 
@@ -455,7 +444,7 @@ Nested cross-validation remains the **primary performance estimate**.
 
 ---
 
-# Learning Curves
+## Learning Curves
 
 Outputs:
 
@@ -471,7 +460,7 @@ Interpretation:
 
 ---
 
-# Summary
+## Summary
 
 `PLSDA_neuroimaging_pipeline` provides:
 

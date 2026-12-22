@@ -9,10 +9,12 @@
  |  the working reference -- usage, parameters, output, and the choices
  |  you have to make before calling the macro.  The README carries the
  |  rest: why this macro exists and what defect in the published method
- |  it replaces, the observations-read-versus-used problem, the
- |  cross-validation against R and Python, the correspondence with
- |  PROC GLM, the caveats to state in a Methods section, and the
- |  references.
+ |  it replaces, how to choose the denominator-df method, the
+ |  correspondence with PROC GLM, the caveats to state in a Methods
+ |  section, and the references.  The evidence -- when the published
+ |  formula fails, the observations-read-versus-used problem, the
+ |  cross-validation against R and Python, the measured eta-squared
+ |  errors -- is in stats_tools/VALIDATION.md.
  |
  |  Companion file:  es_identify.sas -- forensic helper for auditing
  |  effect sizes in tables produced by other code.
@@ -246,8 +248,9 @@
  |  conditioned on DenDF and has no df-free value, so report the df method
  |  beside the effect size.
  |
- |  Why, in full, and the four regimes in which the old published formula
- |  does and does not fail: README.md, "Choose a denominator-df method".
+ |  Why, in full: README.md, "Choose a denominator-df method".  The four
+ |  regimes in which the old published formula does and does not fail:
+ |  stats_tools/VALIDATION.md, "When it bites, and when it does not".
  |
  |  ---------------------------------------------------------------------
  |  CHOICE 2 -- WHICH RESIDUALS  (only affects eta-squared)
@@ -283,8 +286,8 @@
  |  freedom -- the macro warns on every row and NOBS_DENDF diagnoses only
  |  half of the problem.  Use DIRECT when eta-squared matters, or report
  |  partial eta-squared and partial epsilon-squared, which are unaffected.
- |  Measured errors and the reasoning: README.md, "Caveats to state in a
- |  Methods section", item 2.
+ |  The reasoning: README.md, "Caveats to state in a Methods section",
+ |  item 2.  The measured errors: stats_tools/VALIDATION.md.
  |
  |  PROC GLM under DIRECT ignores the repeated-measures covariance
  |  structure entirely.  Only its SUMS OF SQUARES are used; its F and p

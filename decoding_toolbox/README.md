@@ -13,7 +13,10 @@ They answer different questions and live at different levels of the hierarchy:
 | what is decoded | group membership (e.g. patients vs controls) | condition identity within a subject |
 | cross-validation | K-fold over subjects, balanced per group | leave-one-run-out within subject |
 | inference | permutation + TFCE, non-parametric throughout | sign-rank vs chance, plus repeated-measures ANOVA across conditions |
-| status | **overhauled and tested** | **audited and repaired 2026-09-30, not yet re-run — see [Status](#status-and-known-issues)** |
+| status | **overhauled and tested; legacy since 2026-12-22** | **audited and repaired 2026-09-30, not yet re-run — see [Status](#status-and-known-issues)** |
+
+Measurements and the defect history behind this README are in
+[`VALIDATION.md`](VALIDATION.md).
 
 ---
 
@@ -55,8 +58,9 @@ developed further. New between-person decoding uses `prep_3d_run_SVM_betweenpers
 / `c2b_SVM_betweenperson_contrasts` in the LaBGAS fork of
 [CANlab_help_examples](https://github.com/labgas/CANlab_help_examples/tree/master/Second_level_analysis_template_scripts),
 which adds repeated stratified folds, class weighting, in-fold nuisance residualisation,
-a weight-map bootstrap and a ridge searchlight that can be permutation-tested; its README
-holds the benchmark against this script (proj_eBPT_Yoni).
+a weight-map bootstrap and a ridge searchlight that can be permutation-tested. The benchmark
+against this script (proj_eBPT_Yoni) is in that folder's
+[`VALIDATION.md`](https://github.com/labgas/CANlab_help_examples/blob/master/Second_level_analysis_template_scripts/VALIDATION.md#between-person-svm).
 
 Group-level SVM decoding of subject class (e.g. patients vs controls) with
 permutation-based TFCE inference. The largest script in the repo at ~2000 lines,
@@ -83,8 +87,8 @@ Two points the header makes that are easy to lose and expensive to get wrong:
   across the train/test split, and the precomputed kernel is reused across
   permutations); `'strict'` uses `classification` with train-only `'across'`
   scaling and re-derives the linear kernel on every fold of every permutation,
-  measured **12–25× slower** on a whole-brain run. `'kernel'` is the default
-  because searchlight runtime is the binding constraint.
+  an order of magnitude slower ([measured](VALIDATION.md#labgascore_decoding_svm_between_subjectsm)).
+  `'kernel'` is the default because searchlight runtime is the binding constraint.
 
 Primary inference is TFCE (Smith & Nichols 2009) via `tfce_volume`, shared with
 the `secondlevel/` TFCE stack, reported as a global FWE-corrected p-value plus
@@ -212,9 +216,10 @@ figures as they go. Two practical notes:
   version the run reached.
 
 **Size `perm_chunks` to the parallel pool.** The arithmetic is identical however
-the permutations are split, but the feature extraction is not: 105 chunks on a
-21-worker pool means 5 waves and 5× the extraction, measured at **5.4 days**
-where 21 chunks on 21 workers took well under one. Fewer chunks than workers is
+the permutations are split, but the feature extraction is not: each wave of
+chunks over the pool repeats it, so 5× as many chunks as workers costs 5× the
+extraction — days rather than hours
+([measured](VALIDATION.md#running-and-publishing)). Fewer chunks than workers is
 the opposite error. Verify a chunked run against the per-permutation path on a
 small run first.
 
@@ -240,40 +245,17 @@ headless-vs-X2go decision.
 
 ## Status and known issues
 
-### `SVM_between_subjects` — tested
+### `SVM_between_subjects` — tested, now legacy
 
-Overhauled and run in anger, including the header. Treat its header as the
-authoritative description of that pipeline.
+Treat its header as the authoritative description of that pipeline. Test history
+and the benchmark against its successor: [`VALIDATION.md`](VALIDATION.md#svm_between_subjects--tested).
 
 ### `template_xclass_acc` — audited and repaired 2026-09-30, not yet re-run
 
-Tested once, some time ago, and not since. An audit on 2026-09-30 found a
-blocking syntax error and a set of correctness problems; all are now fixed, and
-`checkcode` went from 8 messages to **0**. The script has **not been run against
-data since the repairs** — that needs a study with a fitted first-level model.
-
-**What was wrong, and what changed**
-
-| was | now |
-|---|---|
-| `signrank(inputs{var},(100/size(conds2include,2));` — a missing closing parenthesis, reported by `checkcode` as `NOPAR`. **The file did not parse, so the script could not run in any form.** | fixed, and the chance level is derived rather than hardcoded (below) |
-| `labelnames{label}` indexed by condition NUMBER, so `conds2include = [2 4]` populated `{2}` and `{4}` and left `{1}` and `{3}` empty — empty labels then flowed into `decoding_describe_data` and every figure | indexed by POSITION in `conds2include`, and preallocated per subject |
-| the subject count was the leaked loop counter `firstsub`; right by accident, undefined if the subject list was empty | an explicit `nsubs`, with the listing filtered to directories and an error when it is empty |
-| the mask was resampled to subject 1 and reused, with nothing checking the others shared that space | still resampled once, but every later subject's `dim`/`mat` is checked against the reference and a mismatch is an error |
-| `signrank(…, 100/nConditions)` silently assumed TDT returns percentages; a proportion-scaled matrix would have been tested against a chance level 100× too high, returning a "significant" result for every condition | the scale is detected from the data, the chance level follows, and which one was used is printed |
-| `cfg.scale.estimation = 'all'` hardcoded, with a comment claiming it is "equivalent to no scaling" | a `scaling_regime` option (`'kernel'`/`'strict'`), the same choice and the same reasoning as `SVM_between_subjects` |
-| `cfg.plot_selected_voxels = 500` | `0`, as in the between-subjects script |
-| `set(gcf,'WindowState','maximized')` on five figures, `drawnow, snapnow` on only one | `plugin_set_figure_size` and `drawnow, snapnow` throughout, plus a chance line on the boxplot |
-| `'Colors','rgbm'` — four hardcoded colours for a variable number of conditions | `lines(n_conds)` |
-| `ranovatbl`, `margmeanstbl`, `posthoctbl`, `p` and `stats` computed but never saved | saved alongside the rest |
-| the `htmlsavedir` guard warned *"DSGN variable not found"*; the set-up-paths script went by three different names | both corrected |
-| `['group_level_stats' cfg.analysis …]` → `group_level_statswholebrain_…` | separator added |
-| three blocks of commented-out plotting code; five variables growing in loops | removed; all preallocated |
-
-The header was rewritten to the numbered-step style used in `firstlevel/` and in
-`SVM_between_subjects`: what each step does, which TDT function it calls, the
-full option list including the three variables taken from the workspace rather
-than set in the script, and an explicit ASSUMPTIONS block.
+**Study copies from before 2026-09-30 did not parse** (and carried several
+silent-result defects, e.g. a chance level 100× off on a proportion-scaled
+matrix): take a fresh copy. The full defect table is in
+[`VALIDATION.md`](VALIDATION.md#template_xclass_acc--audited-and-repaired-2026-09-30-not-yet-re-run).
 
 **What is still true of it**
 

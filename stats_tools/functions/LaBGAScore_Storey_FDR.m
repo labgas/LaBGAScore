@@ -162,14 +162,14 @@ function [q, pi0, info] = LaBGAScore_Storey_FDR(p, varargin)
 % models, and 1500 random panels (m uniform on 5..20, a random number of true
 % effects drawn Beta(0.2,8), the rest Uniform(0,1)):
 %
-%                          pi0 BELOW benchmark     trips unreliablePi0
+%                          pi0 BELOW benchmark     trips benchmark check
 %                                                  (pi0 < benchmark/3)
 %   five SAS examples            3 of 5                  0 of 5
 %   73 real families            23  (32%%)                0  (0%%)
 %   1500 random panels              41.7%%                   0.6%%
 %   ... same panels, 'sas'          85.3%%                  51.6%%
 %
-% So the automatic warning went from firing on half of all panels to almost
+% So the benchmark check went from firing on half of all panels to almost
 % never - because it is calibrated at a third of the benchmark, which is where
 % the spline used to live and 'decreaseslope' does not. Meanwhile pi0 still sits
 % BELOW the benchmark in roughly a third to a half of cases. Those are mildly
@@ -507,7 +507,7 @@ function [q, pi0, info] = LaBGAScore_Storey_FDR(p, varargin)
 % that is one to two orders of magnitude below anything in the papers, and the
 % bootstrap lambda selection is the weak point at such m. That is why this
 % function offers several pi0 estimators: the comparison in
-% stats_tools/README.md chose the default, and with a well-chosen estimator the
+% stats_tools/VALIDATION.md chose the default, and with a well-chosen estimator the
 % Storey q is a valid and defensible FDR control at this m. A pi0 near zero at
 % m < 100 still deserves a look at the benchmark (info.pi0_benchmark).
 %

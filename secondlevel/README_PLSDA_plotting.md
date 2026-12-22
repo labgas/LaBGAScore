@@ -89,13 +89,15 @@ It is also saved to disk as:
 
 ## Files created (exports)
 
-1. **CSV**
+### CSV
+
 - `'<OutPrefix>_ROI_VIP_stability.csv'`  
   Full ROI table (VIP, stabilityZ, robust flag).
 - `'<OutPrefix>_top<k>_weights.csv'` (if `results.meanFeatureWeight` exists)  
   Top-K weights table.
 
-2. **NIfTI maps** (requires SPM)
+### NIfTI maps (requires SPM)
+
 - `'<OutPrefix>_VIP_map.nii'` — VIP values mapped to atlas
 - `'<OutPrefix>_stabilityZ_map.nii'` — stabilityZ mapped to atlas
 - `'<OutPrefix>_LV<LV>_map.nii'` — LV loadings mapped to atlas (normalized to max |loading|)
@@ -105,24 +107,29 @@ It is also saved to disk as:
 
 ## Figures created (interactive MATLAB figures)
 
-1. **Scatter plot: VIP vs stabilityZ**
+### 1. Scatter plot: VIP vs stabilityZ
+
 - X-axis: VIP
 - Y-axis: stabilityZ
 - Horizontal/vertical lines at `VIP_thresh` and `stab_thresh`
 - Robust ROIs labeled with text.
 
-2. **Multi-slice 3×N panel**
+### 2. Multi-slice 3×N panel
+
 Rows:
-- LV map (selected LV)
-- VIP map (thresholded at `VIP_thresh`)
-- stabilityZ map (thresholded at `stab_thresh`)
+
+1. LV map (selected LV)
+2. VIP map (thresholded at `VIP_thresh`)
+3. stabilityZ map (thresholded at `stab_thresh`)
+
 Robust ROI labels are overlaid on each slice.
 
-3. **Top-K bar plot** (optional)
-Requires `results.meanFeatureWeight`:
-- Bars show mean weight for the top-K absolute weights.
+### 3. Top-K bar plot (optional)
 
-4. **Sign stability stem plot** (optional)
+Requires `results.meanFeatureWeight`. Bars show mean weight for the top-K absolute weights.
+
+### 4. Sign stability stem plot (optional)
+
 Requires `results.signStability`.
 
 ---
@@ -146,7 +153,7 @@ If you want strict thresholds no matter what, set `RelaxIfEmpty = false`.
 
 ---
 
-## Atlas/feature alignment checklist
+## Atlas / feature alignment checklist
 
 This function assumes:
 1. The **column order** of your feature matrix `X` matches:
@@ -155,7 +162,7 @@ This function assumes:
 
 Common failure modes:
 - Atlas uses non-contiguous labels (e.g., 1001..2000) → mapping will be wrong.
-- Atlas has fewer labels than `p` → function warns if `max(atlasLabel) < p`.
+- Atlas has fewer labels than `p`, or gaps in `1..p` → the function errors (see [Input contracts](#input-contracts)).
 - ROI list includes background/0 index → should be removed upstream.
 
 If your atlas labels are not 1..p, remap them to 1..p before using this function.
@@ -207,63 +214,41 @@ ROI_table = plot_PLSDA_diagnostics_neuroimaging(results, results.finalXLoadings,
 
 ---
 
-## New `results` fields (pipeline overhaul)
+## Input contracts
 
-The pipelines now add the fields below. This plotter does not require any of
-them and is unaffected if they are absent, but they are worth knowing when
-reading a saved `results` struct:
-
-| field | meaning |
-|---|---|
-| `covariateInfo` | struct: `.used`, `.names`, `.nCov`, `.rank`, `.residualizeY`, `.order`, `.permScheme`. Records whether fold-wise covariate regression was applied and how. |
-| `quickCV_observed` | observed statistic computed with the same quick-CV estimator that generates the permutation null. `permutation_p` is now tested against this, not against the headline metric. |
-| `seed` | the RNG seed actually used; results are reproducible from it and independent of parallel pool size. |
-| `*_global_cv` | cross-validated companion to the in-sample global-signal baseline. Compare the model against the `_cv` value, not the in-sample one. |
-
-No existing field was renamed or changed in meaning, so previously saved
-`results` structs still plot correctly.
-
-**Two caveats when comparing old and new outputs.** Permutation p-values from
-before this change are inflated (the null used a different estimator than the
-observed statistic, giving a measured false-positive rate near 40 % at
-alpha = 0.05). And Elastic Net hyperparameters were previously selected by the
-single best-performing inner fold rather than a fold-averaged score, which
-produced markedly under-regularized, unstable weight maps.
-
----
-
-## Input contracts now enforced
-
-Three requirements that used to fail silently, or fail late, are checked up
-front. All three abort **before** any NIfTI or figure is written.
+Three requirements are checked up front. All three abort **before** any NIfTI or
+figure is written ([what they replaced](VALIDATION.md#plotter-input-contracts)).
 
 ### Atlas labels must be exactly `1..p`
 
 The painting loop is `for i = 1:p, mask = atlasData == i`, so atlas integer
-label `i` must BE feature `i`. `validateAtlasLabels` now errors when a label in
+label `i` must BE feature `i`. `validateAtlasLabels` errors when a label in
 `1:p` is missing from the atlas volume, and warns when the atlas carries labels
-beyond `p` (those regions simply stay empty in the maps).
-
-The old guard only tested `max(labels) < p`, which misses the case that
-actually bites: **gaps**. With labels `[1 2 5 7 9]` and `p = 5`, `max(labels)`
-is 9 so nothing fired, yet features 3 and 4 matched no voxels and were dropped,
-and feature 5 was painted onto atlas label 5 — the *third* ROI in the set. The
-result looked like a perfectly normal brain map. Gaps arise whenever an ROI
-loses all of its voxels during masking or resampling.
+beyond `p` (those regions simply stay empty in the maps). A gap would otherwise
+shift every later feature onto the wrong region, with nothing in the map to show
+it. Gaps arise whenever an ROI loses all of its voxels during masking or
+resampling.
 
 If you hit this error, rebuild the ROI atlas so its labels run `1..p` without
 gaps, or subset `X` to match.
 
 ### `roiNames` must have exactly `p` entries
 
-Too few names used to throw part way through, after the NIfTIs had been
-written; too many, or names from a different ROI set, silently mislabelled
-every row of `ROI_table`.
+Names from a different ROI set, or the wrong number of them, would mislabel the
+rows of `ROI_table`.
 
 ### `TopN` is capped at `p`
 
-`TopN` is a display and export count. With the default `TopN = 20` and fewer
-than 20 features the top-weights block used to throw "Index exceeds the number
-of array elements", again after the NIfTIs were written. The exported CSV is
-named for the true row count, so a 5-feature analysis writes
+`TopN` is a display and export count. With fewer features than `TopN` the
+exported CSV is named for the true row count, so a 5-feature analysis writes
 `..._top5_weights.csv`.
+
+---
+
+## Pipeline `results` fields not used here
+
+The pipelines also return `covariateInfo`, `quickCV_observed`, `seed` and the
+`*_global_cv` fields; this plotter does not need them and is unaffected if they
+are absent. They are described under "Other `results` fields" in the
+[pipeline README](README_PLSDA_neuroimaging_pipeline.md#other-results-fields). No field the plotter reads was renamed or changed in meaning by the
+pipeline overhaul, so previously saved `results` structs still plot correctly.

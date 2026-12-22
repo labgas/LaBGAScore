@@ -9,6 +9,10 @@ authoritative, and it solves the opposite problem: it fits a figure to the SCREE
 where a paper figure needs a fixed size in mm, fonts in pt and a fixed dpi,
 identical whoever runs it.
 
+The test runs and measurements behind the defaults are in
+[`VALIDATION.md`](VALIDATION.md); what not to break when editing the function is in
+[`CLAUDE.md`](CLAUDE.md).
+
 ---
 
 ## Contents
@@ -25,9 +29,8 @@ identical whoever runs it.
   - [Export](#export)
   - [What `info` records](#what-info-records)
   - [Gallery](#gallery)
-- [Design decisions, measured](#design-decisions-measured)
+- [Design decisions](#design-decisions)
 - [Known limitations](#known-limitations)
-- [Testing](#testing)
 
 ---
 
@@ -128,7 +131,9 @@ threshold as the minimum - and are recorded in `info.cmaprange`. Fix
 
 The colorbar is drawn from the **same `canlab_colormap` object** the blobs were
 painted with (CanlabCore's central value-to-colour mapping), so it cannot disagree
-with them.
+with them. **Before v1.3.1 (2026-12-11) this did not hold for fsLR surfaces**: each
+was coloured on its own scale, not the colorbar's; re-render surface figures made
+earlier ([details](VALIDATION.md#surface-colour-range-v131)).
 
 ### Styles
 
@@ -136,8 +141,8 @@ with them.
   significant voxels at full colour and outlined in black. `'sig'` is a threshold
   cell (`{.05, 'fdr'}`) for a `statistic_image`, or - for maps without p-values,
   such as bootstrapped SVM weights - a thresholded image, region or mask.
-  The two layers have **their own colour scales** (v1.3), tested on a real TFCE
-  result (MoodBugs WP2 model_3):
+  The two layers have **their own colour scales** (v1.3; tested on a real TFCE
+  result, see [`VALIDATION.md`](VALIDATION.md#styles)):
   - **When the value defines significance** (TFCE with `'sig_threshold'` = the FWE
     cut-off, or an FDR-thresholded t map): the pale layer runs from light grey
     at 0 to a light version of the significant scale's start colour at the
@@ -148,8 +153,7 @@ with them.
     cyan (negative); other maps in this style to dark orange → yellow and dark
     blue → cyan, so the start of the significant scale stands out from the
     pale layer. This is the case for an ordinary thresholded t map: at a
-    fixed p every significant voxel has a higher |t| than every other voxel
-    (tested at p < .001 uncorrected: 243 voxels, |t| ≥ 3.45, one bar).
+    fixed p every significant voxel has a higher |t| than every other voxel.
   - **When it does not** (a t map whose significance comes from TFCE or a
     bootstrap: non-significant voxels reach higher |t| than the weakest
     significant one), each layer gets its own range - pale up to the 99th
@@ -162,9 +166,7 @@ with them.
   - **A colorbar side without significant voxels is cut** at the 99th
     percentile of that sign's |values|, marked `≤` / `≥` when some lie beyond,
     and the pale colours are clipped there on the same scale (v1.3.1), instead
-    of mirroring the other side or stretching to a few outliers. On MoodBugs
-    TFCE (positive clusters only) the negative side reached −215 but 99% of it
-    lay above −66: the key is now `≤−66.5` … 0 … 247, `≥276`.
+    of mirroring the other side or stretching to a few outliers.
   - **Keep the negative side**, even when nothing negative survives: it is drawn
     pale, and a zeroed negative side shows as grey holes on the surfaces. A
     two-sided result then gets both arms in full colour automatically.
@@ -180,7 +182,9 @@ with them.
     `'unthresholded_alpha'`, 0.70) lets the anatomy show through.
     `'unthresholded_colors'` sets the pale colours yourself.
 - **`'thresholds', {{.01, 'unc'}, {.05, 'fdr'}}`**: one layer per level,
-  lenient first, each with its own colours and legend entry.
+  lenient first, each with its own colours and legend entry. Each level shows only
+  the voxels that do not also pass the next, so a stricter layer is never hidden
+  under a lenient one.
 - **Bayes factors**: blue for BF10 <= 1/3, red for >= 3, grey or hidden between
   (`'bf_show'`), saturating at `'bf_cap'` (100). The map is read on the
   **2·ln(BF10)** scale the templates store; the colorbar is labelled in BF10.
@@ -282,7 +286,9 @@ answer in the figure, as the hand-made paper-2 Figs 2 and 4 did:
 `'dpi'` (default 600); `'width'` `'single'` (89 mm), `'onehalf'` (120),
 `'double'` (183, default) or mm; `'height'` in mm (default from the layout);
 `'fontsize'` 7 pt, `'fontname'` Helvetica. pdf / svg embed the figure as an image
-at `'dpi'` unless `'vector', true`.
+at `'dpi'` unless `'vector', true`. The width is exact (`print` on a fixed paper size,
+not `exportgraphics`, which crops). Raster export uses OpenGL where there is one and
+painters headless; `info.export_renderer` records which.
 
 ### What `info` records
 
@@ -389,63 +395,22 @@ script itself never writes into the repository.
 
 ---
 
-## Design decisions, measured
+## Design decisions
 
-Each of these was checked on the LaBGAS server (MATLAB R2021a, CanlabCore of
-2026-11) rather than assumed.
+The defaults a user should know about. The comparisons behind them are in
+[`VALIDATION.md`](VALIDATION.md#design-decisions); the implementation choices that
+keep them working are in [`CLAUDE.md`](CLAUDE.md).
 
 - **Surfaces are projected by default.** Volume-to-surface projection (MNIsurf,
   Wu et al. 2018) from `MNI152NLin2009cAsym` - fmriprep 20, i.e. LaBGAS data - to
-  the fsLR_32k meshes. Rendered side by side on a bitter-reward t-map at
-  p < .001, the unprojected default showed a handful of blobs where the projected
-  rendering showed the cortical signal. For SPM-normalised data pass
+  the fsLR_32k meshes; unprojected rendering misses most of the cortical signal
+  ([comparison](VALIDATION.md#surface-projection)). For SPM-normalised data pass
   `'sourcespace', 'MNI152NLin6Asym'`.
-- **fsLR surfaces and everything else are painted in separate `addblobs`
-  calls.** `render_on_surface` switches projection off for the WHOLE call as soon
-  as one surface lacks a left/right tag - which every cutaway and subcortical
-  patch does.
-- **Surface-only layers get the figure's colour range back (v1.3.1).** CANlab's
-  `addblobs` keeps an explicit `'cmaprange'` on a layer only when the same call
-  draws a montage; a surface-only call recomputes the range from the data
-  (`canlab_default_cmaprange`), so every fsLR surface was coloured on its own
-  scale, not the colorbar's. Found on MoodBugs TFCE: negative values of −2 to
-  −15 on a ±247 scale were near grey on the slices but saturated blue on the
-  surfaces (a constant −10 test map showed the same). The function now registers
-  the layer with `'no_surface'`, sets the range, and draws it with
-  `render_layer_surfaces`.
-- **Export uses `print`, not `exportgraphics`.** `exportgraphics` crops to the
-  content: a 183 mm figure at 200 dpi came out 1362 x 242 px instead of
-  1441 x 303. `print` with a fixed paper size gives the exact width a journal
-  asks for.
-- **Raster export through OpenGL where there is one.** CANlab slices are
-  `surface` objects; `print` falls back to painters otherwise, 21 s against 12 s
-  for one row of slices. Headless MATLAB has no OpenGL at all (`opengl('data')`
-  reports `None`) and uses painters; `info.export_renderer` records which.
-- **The display controller is switched off.** `fmridisplay` opens its
-  interactive controller as a hidden uifigure for every object - suppressed by
-  CanlabCore only under `-batch`, not `-nodisplay` - and they accumulated across
-  calls. The function creates its object with `'nocontroller'` and closes the
-  ones `canlab_results_fmridisplay` opens.
-- **The underlay is read once per figure**, and handed back to each slice
-  (`'volume_data'`), instead of once per slice.
-- **Layers never overlap.** CanlabCore does not restack blobs, and a stricter
-  threshold layer painted over a lenient one came out underneath it: in
-  emotionreg, FDR q < .05 (2190 voxels) was almost invisible inside p < .01
-  (3511). Each threshold level now shows only the voxels that do not also pass
-  the next level, and the pale layer of `'unthresholded_outline'` leaves out
-  the significant voxels, so draw order cannot matter.
 - **Images are subset without `get_wh_image`.** On an `fmri_data_st`
   (`DATA_OBJ_CON` in the second-level templates) it returned all 21 images
   when asked for images 1:9. This affects any lab code that subsets participant
   images that way, not only this function. Use `'image', k` or, for small
   multiples, `'image', 1:9` on the whole object.
-- **Preset layouts are cropped to what they draw.** CanlabCore's slice axes are
-  taller than the figure (1.16 of its height for `compact2`) with each slice
-  letterboxed inside, so the crop uses each axes' projected data box, not its
-  Position.
-- **Raster pdf / svg are built from the png.** `print`'s `'-image'` option does
-  not exist in R2021a; the figure is printed to png at `'dpi'` and placed on a
-  page of exactly the figure's size, which also works headless.
 - **Default sagittal x = -2**, as in CanlabCore's `compact2`: x = 0 lies in the
   interhemispheric fissure, where the template has no occipital cortex.
 - **Region names come from `labels_3` of `canlab2024_fine_fmriprep20_2mm`**
@@ -484,81 +449,6 @@ Each of these was checked on the LaBGAS server (MATLAB R2021a, CanlabCore of
   the parcels present there. If `.labels` names more parcels than `.dat` holds,
   this is reported in `info.warnings`: `model_3_food_images`'s merged
   `roi_atlas` in bitter-reward lists 2 labels with a single index.
-
----
-
-## Testing
-
-What was run, on the LaBGAS server (MATLAB R2021a), 2026-11-26/27:
-
-- **The example script, headless**, start to finish, on the final code: all 19
-  figure sections, 20 files (19 png + the composite's pdf) in 440 s, no figure
-  left open and no warning from the function, with checksums confirming the code did
-  not change during the run. Every output was inspected; the [Gallery](#gallery)
-  is that run.
-- **Options the example does not use**, headless on `emotionreg`: `'underlay',
-  'mni152_1mm'` (slices and the `compact2` preset), `'clip_mask'` with
-  `brain_mask_fmriprep20_template_1000.nii` (40 of 2190 FDR-significant voxels
-  removed, 23 regions -> 22), zoom boxes given in reverse page order, and
-  topography with `'hemisphere', 'left'` and with `'inset', false`, and the
-  error for a `'zoom'` ROI name the atlas does not have.
-- **Every layout on real bitter-reward second-level objects**, interactively,
-  on 2026-11-26 - before the underlay, clip-mask, label-atlas, topography
-  annotation and topography-inset changes of 2026-11-27, which were run on
-  `emotionreg` only:
-  `model_1_food_images` t-maps, Bayes-factor maps (2·ln BF, min BF10 = 0.23 at
-  n = 21), SVM weight maps and the 21 participant contrast images, and
-  `model_3_food_images`'s atlas and mask objects. These results come from the
-  superseded first level and were used only to exercise the code.
-- `checkcode` reports nothing on either file; `clean/use_before_def.py` passes on
-  `figures/`. `clean/set_after_use.py` flags 30 names in the function file, all
-  the same variable name reused in separate local functions, which a checker
-  written for scripts reads as one namespace.
-
-- **v1.2 raincloud insets (2026-12-03), headless**:
-  - the four existing zoom sections (11, 11b-d) are **pixel-identical** to v1.1,
-    so the slice and topography insets are unchanged;
-  - on `emotionreg`, matrix input reproduces image input exactly, and every inset
-    equals an independently extracted cluster mean;
-  - on DISCOVERIE model_2h (158 subjects, HC/IBS), the four "stronger activation in
-    IBS" clusters, drawn from a region array with the z-scored contrast images,
-    match `LaBGAScore_secondlevel_extract_direction`'s extracted values to
-    5e-15. The vmPFC inset shows HC -0.886 against IBS -0.256: less
-    deactivation, not more activation;
-  - a box with image data raises `insetBox`, as intended;
-  - the region-array input fix in `resolve_colour` was found by this run.
-
-- **The example script again on v1.2 (2026-12-03), headless**: all 20 figure
-  sections, 21 files, no error and no warning from the function.
-
-- **v1.3 outline style (2026-12-05/11), headless**, on MoodBugs WP2
-  model_3 (TFCE, FWE cut-off 247.25, positive clusters only):
-  - the TFCE map with `'sig_threshold'`: one bar, −215 … 0 … 247, `≥276`;
-  - the signed t map masked by TFCE significance, without
-    `'sig_threshold'`: the two-bar key (non-significant |t| reaches 4.73,
-    the weakest significant voxel 0.89), positive arm only;
-  - the same t map thresholded at p < .001 uncorrected (FDR q < .05 leaves
-    no voxel), as `'unthresholded_outline'` (one bar, ±3.45, both arms) and
-    as plain blobs (unchanged CANlab look);
-  - the example script: all 21 files, no error. Against the gallery, section
-    4 changed (the new outline defaults) and 16 on its surfaces only (no
-    slice-panel layers painted onto them any more); 11d differs by a
-    sub-pixel offset of the whole figure from its separate 2026-11-30
-    downscale, and the other 17 are pixel-identical.
-  - raincloud y labels keep a parenthesised part whole ('superior premotor R' /
-    '(pre - post)' instead of '... R (pre -' / 'post)'), checked on MoodBugs
-    Fig 5b; the example's 11e labels are unchanged.
-
-- **v1.3.1 (2026-12-11), headless**: on MoodBugs WP2 model_3 Fig 5, a test map
-  with every negative voxel set to −10 rendered near grey on the slices and
-  saturated blue on the surfaces before the fix, near grey on both after;
-  the real TFCE figure changed on its surfaces only (2.8% of pixels), panel b
-  (no surfaces) not at all. The negative key side is now `≤−66.5` (99th
-  percentile) instead of −215, and on the TFCE-masked t map `≤−2.28` instead of
-  mirroring +2.83. The example script: all 21 files, no error; sections 7, 8
-  (MNI surfaces without a montage, the cutaway) and 16 changed on their
-  surfaces only - less saturated, now on the colorbar's scale - and the other
-  17 are pixel-identical to the previous run.
-
-Not tested: the `vector` pdf/svg route headless, `'surface', 'flat'`, and the
-`full hcp` / `full2` / `compact3` presets.
+- **Not yet tested**: the `vector` pdf / svg route headless, `'surface', 'flat'`,
+  and the `full hcp` / `full2` / `compact3` presets
+  ([what was tested](VALIDATION.md#test-runs)).

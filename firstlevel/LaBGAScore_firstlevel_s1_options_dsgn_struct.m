@@ -61,9 +61,11 @@
 %
 % 5. movement_reg_quadratic
 %   
-%   default = true
-%   change to false to omit quadratic terms of movement parms and their
-%   first-order derivatives
+%   default = false (was true before 2026-12-22): the motion regressor audit
+%   (firstlevel/VALIDATION.md) found the 12-column set keeps essentially all
+%   of the motion correction at lower collinearity
+%   change to true to add quadratic terms of movement parms and their
+%   first-order derivatives (24 columns)
 %
 % 
 % OPTIONAL
@@ -201,7 +203,7 @@ LaBGAS_options.mandatory.spike_def = 'fMRIprep';
 LaBGAS_options.mandatory.omit_spike_trials = 'no';
 LaBGAS_options.mandatory.spikes_percent_threshold=0.15;
 LaBGAS_options.mandatory.vif_thresh=2;
-LaBGAS_options.movement_reg_quadratic = true; % change to false if you don't want to add quadratic terms for movement parameters and their first-order derivatives
+LaBGAS_options.movement_reg_quadratic = false; % default false since 2026-12-22 (motion regressor audit, firstlevel/VALIDATION.md); change to true to add quadratic terms for movement parameters and their first-order derivatives (24 instead of 12 columns)
 
 % OPTIONAL
 LaBGAS_options.subjs2analyze = sort({}); % enter subjects separated by comma if you only want to analyze selected subjects e.g. sort({'sub-01','sub-02'}); leave cell array empty or comment out to loop over all subjects

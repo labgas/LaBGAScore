@@ -30,11 +30,11 @@ The architecture emphasizes:
 
 ---
 
-# Pipeline Architecture
+## Pipeline Architecture
 
 The pipeline uses **repeated nested cross-validation**.
 
-## Outer Cross-Validation
+### Outer Cross-Validation
 
 Purpose: estimate **generalization performance**.
 
@@ -54,7 +54,7 @@ Metrics:
 
 ---
 
-## Inner Cross-Validation
+### Inner Cross-Validation
 
 Purpose: select the optimal number of **latent variables (LVs)**.
 
@@ -65,7 +65,7 @@ For each outer training fold:
 
 ---
 
-## Repeated Cross-Validation
+### Repeated Cross-Validation
 
 The outer CV procedure is repeated **nRepeats** times.
 
@@ -77,9 +77,9 @@ Benefits:
 
 ---
 
-# Input Data Structure
+## Input Data Structure
 
-## Feature Matrix
+### Feature Matrix
 
 ```
 X : [n × p]
@@ -100,7 +100,7 @@ Example features:
 
 ---
 
-## Outcome Vector
+### Outcome Vector
 
 ```
 Y : [n × 1]
@@ -121,7 +121,9 @@ Examples:
 
 ---
 
-# Preprocessing
+## Preprocessing
+
+### Scaling
 
 Scaling is performed **inside each cross-validation fold** to prevent leakage.
 
@@ -144,7 +146,7 @@ For most neuroimaging feature matrices **z-score scaling is recommended**.
 
 ---
 
-## Covariate control (fold-wise nuisance regression)
+### Covariate control (fold-wise nuisance regression)
 
 Covariates are regressed out **inside every cross-validation fold**, with the
 nuisance coefficients estimated on the training fold only and then applied to
@@ -170,44 +172,17 @@ and learning-curve subsamples. Two consequences worth knowing:
 
 ### Do not pre-residualize
 
-Both calling scripts previously instructed users to residualize the feature
-matrix before running the pipeline. That fits the nuisance model on all
-subjects, so each test fold influences the coefficients later used to transform
-it.
+Residualizing the feature matrix before running the pipeline fits the nuisance
+model on all subjects, so each test fold influences the coefficients later used
+to transform it. Pass the covariates in `opts.covariates` instead.
 
-**The direction of the resulting bias is not the intuitive one.** Measured on
-synthetic data where a covariate drives *all* the apparent association (so the
-correct answer is chance):
+The bias is not the intuitive one: when a covariate drives all the apparent
+association, full-sample residualization lands far *below* chance, while the
+fold-wise route returns chance. The case for the fold-wise version is that it is
+**unbiased and leakage-free** in both regimes, not that it removes optimism
+([measured](VALIDATION.md#do-not-pre-residualize)).
 
-| route | PLS-DA AUC (chance 0.5) | PLSR Q² (chance ≈ 0) |
-|---|---|---|
-| raw X, no control | 0.914 | +0.730 |
-| pre-residualized full matrix | **0.332** | **−0.766** |
-| fold-wise (`opts.covariates`) | **0.525** | **−0.081** |
-
-Full-sample residualization lands far *below* chance, not above: over-removal
-subtracts a component estimated partly from the test fold, which inverts the
-test-fold relationship. This is the same effect reported for confound
-regression in decoding analyses. Where X carries genuine signal beyond the
-confound the two routes agree closely (0.720 vs 0.731).
-
-So the case for the fold-wise version is that it is **unbiased and
-leakage-free**, returning the right answer in both regimes — not that it
-removes optimism.
-
-### Reproducibility
-
-```
-opts.seed = 1    (default)
-```
-
-Results are now reproducible from run to run **and independent of parallel pool
-size**. Previously the permutation, bootstrap and learning-curve stages drew
-their randomness on workers, whose streams the client seed never reached.
-
----
-
-## Residualizing the outcome (PLSR only)
+### Residualizing the outcome (PLSR only)
 
 ```
 opts.residualizeY = false   (default)
@@ -226,16 +201,12 @@ pipelines, where Y must stay binary.
 The setting reaches every place a Q² is estimated: the nested CV, the
 matched observed statistic and permutation null (`quickCV_PLSR`), the
 bootstrap (`bootstrapOOB_PLSR`), the learning curve, and the global baseline.
-**Before 2026-12-02 only the nested CV and the final model honoured it**:
-`quickCV_PLSR` and `bootstrapOOB_PLSR` always used raw Y, so with `true` the
-permutation p-value, `Q2_CI` and the learning curve described the raw-Y Q²
-while `results.Q2` was the partial one. Runs with `true` from before that date
-should be rerun; runs with the default `false` are unaffected (verified
-bit-identical). No LaBGAS study had used `true` at that point.
+**Runs with `true` from before 2026-12-02 should be rerun**; runs with the
+default `false` are unaffected ([details](VALIDATION.md#residualizing-the-outcome-plsr-only)).
 
 ---
 
-# Hyperparameters
+## Hyperparameters
 
 Default settings are designed for **small neuroimaging samples**.
 
@@ -251,9 +222,19 @@ Default settings are designed for **small neuroimaging samples**.
 
 The actual LV cap is constrained by **sample size and matrix rank** within each training fold.
 
+### Reproducibility
+
+```
+opts.seed = 1    (default)
+```
+
+Results are reproducible from run to run **and independent of parallel pool
+size**: every `parfor` iteration draws from its own substream
+([history](VALIDATION.md#reproducibility)).
+
 ---
 
-# Output Structure
+## Output Structure
 
 The pipeline returns a MATLAB structure:
 
@@ -261,7 +242,7 @@ The pipeline returns a MATLAB structure:
 results
 ```
 
-## Cross-validated performance
+### Cross-validated performance
 
 - `results.Q2`
 - `results.MSE`
@@ -289,7 +270,7 @@ Negative Q² values indicate predictions **worse than predicting the training me
 
 ---
 
-## Held-Out Predictions
+### Held-Out Predictions
 
 Outer-fold predictions are stored for diagnostic visualization.
 
@@ -312,7 +293,7 @@ These values are intended **primarily for visualization**, not as independent pe
 
 ---
 
-## Model Selection
+### Model Selection
 
 - `results.selectedLV`
 - `results.betaStore`
@@ -321,7 +302,7 @@ These values are intended **primarily for visualization**, not as independent pe
 
 ---
 
-## Final Model (Interpretation Only)
+### Final Model (Interpretation Only)
 
 - `results.finalLV`
 - `results.betaFinal`
@@ -337,7 +318,7 @@ The final model is fitted using **all data** and should be used **only for inter
 
 ---
 
-## Feature Importance / Stability
+### Feature Importance / Stability
 
 - `results.VIP`
 - `results.meanBeta`
@@ -349,7 +330,18 @@ These metrics help identify **robust contributors across resampling**.
 
 ---
 
-# Global Baseline Model
+### Other `results` fields
+
+| field | meaning |
+|---|---|
+| `covariateInfo` | struct: `.used`, `.names`, `.nCov`, `.rank`, `.residualizeY`, `.order`, `.permScheme`. Records whether fold-wise covariate regression was applied and how. |
+| `quickCV_observed` | observed statistic computed with the same quick-CV estimator that generates the permutation null. `permutation_p` is tested against this, not against the headline metric ([why](#the-p-value-uses-a-matched-estimator)). |
+| `seed` | the RNG seed actually used; results are reproducible from it and independent of parallel pool size. |
+| `*_global_cv` | cross-validated companion to the in-sample global-signal baseline. Compare the model against the `_cv` value, not the in-sample one ([below](#global-baseline-model)). |
+
+---
+
+## Global Baseline Model
 
 A simple linear model using:
 
@@ -380,7 +372,7 @@ results.Q2_global_cv
 The in-sample fields are unchanged and retained for continuity. **Compare the
 `_cv` fields against the model**, not the in-sample ones.
 
-## Choosing the global feature
+### Choosing the global feature
 
 `opts.globalFun`, computed by `computeGlobalFeature`:
 
@@ -391,10 +383,9 @@ The in-sample fields are unchanged and retained for continuity. **Compare the
 | `'weighted'` | `X*w/sum(w)` with `w = opts.globalWeights` ([p x 1], non-negative), e.g. the voxel count of each parcel/ROI for a volume-weighted whole-brain value |
 | function handle | `@(X) -> [n x 1]`, for anything else |
 
-Any other value is an error. Until 2026-12-02 an unrecognised name (a typo such
-as `'medain'`) silently fell back to the mean.
+Any other value is an error ([history](VALIDATION.md#global-baseline-model)).
 
-## Testing the global signal, and whether the pattern adds to it
+### Testing the global signal, and whether the pattern adds to it
 
 Two questions, in this order: is there a global effect at all, and does the
 multivariate pattern add to it?
@@ -419,27 +410,25 @@ fold too, so `Q2_global_cv`, its permutation null and its bootstrap are partial
 Q², comparable with `results.Q2`. The in-sample `results.Q2_global` keeps its
 original raw-Y definition.
 
-The permutations use their own random-number substreams (`setParforStream`
-offset 5e6) and the bootstrap reuses the model's own draws, so adding these
-fields changed no existing result: verified field by field, bit-identical, on
-all three pipelines (2026-12-02).
+The global permutations use their own random-number substreams and the
+bootstrap reuses the model's own draws, so these fields leave every other result
+unchanged ([verified](VALIDATION.md#global-baseline-model)).
 
 ---
 
-# Permutation Testing
+## Permutation Testing
 
 Permutation testing evaluates whether predictive performance exceeds chance.
 
-Procedure:
-
-The scheme is **Freedman-Lane**:
+Procedure (the **Freedman-Lane** scheme):
 
 1. Regress Y on the covariates and split it into a fitted part and residuals  
 2. Permute the **residuals**, then add the fitted nuisance part back  
-3. Shuffle reduces to an ordinary unrestricted permutation of Y when no  
-   covariates are supplied, because the fitted part is then just the mean  
-2. Re-run the quick cross-validated PLSR routine  
-3. Compute Q²  
+3. Re-run the quick cross-validated PLSR routine  
+4. Compute Q²  
+
+With no covariates the fitted part is just the mean, so this reduces to an
+ordinary unrestricted permutation of Y.
 
 Outputs:
 
@@ -454,21 +443,16 @@ A healthy null distribution is typically **centered near or below zero**.
 
 ---
 
-## The p-value uses a matched estimator
+### The p-value uses a matched estimator
 
 `results.permutation_p` is computed against `results.quickCV_observed`, **not**
 against the headline `results.Q2`.
 
-The null distribution is produced by the quick CV routine, while the headline
-number comes from repeated nested CV. Those are two different estimators, and
-the quick routine previously also ran untuned, which overfits permuted data much
-harder than the tuned estimator overfits real data. The null therefore sat far
-below the observed value.
-
-Measured on true-null data, that mismatch produced a **false-positive rate near
-40 % at alpha = 0.05** (mean p 0.10 where it should be about 0.5). Matching the
-estimator on both sides restores calibration; the quick routine now tunes
-internally too, which additionally recovers power.
+The null distribution is produced by the quick CV routine (which tunes the
+number of LVs internally), while the headline number comes from repeated nested
+CV. Testing one estimator's observed value against the other's null is badly
+miscalibrated, so both sides of the p-value use the quick routine
+([measured](VALIDATION.md#the-p-value-uses-a-matched-estimator)).
 
 `results.Q2` remains the number to report as performance. The p-value uses
 the `(sum(perm >= obs) + 1) / (nValid + 1)` convention, so it can never be
@@ -478,7 +462,7 @@ exactly zero.
 
 ---
 
-# Bootstrap Confidence Intervals
+## Bootstrap Confidence Intervals
 
 Uncertainty in Q² is estimated using **out-of-bag (OOB) bootstrap sampling**.
 
@@ -504,7 +488,7 @@ Nested cross-validation remains the **primary performance estimate**.
 
 ---
 
-# Learning Curves
+## Learning Curves
 
 Outputs:
 
@@ -520,7 +504,7 @@ Interpretation:
 
 ---
 
-# Summary
+## Summary
 
 `PLSR_neuroimaging_pipeline` provides:
 

@@ -15,6 +15,9 @@ and saving the output with `datalad save` — see the *First-level analysis* sec
 [`LaBGAS_fMRI_analysis_workflow.md`](../LaBGAS_fMRI_analysis_workflow.md). That procedure
 is not repeated here.
 
+The evidence behind the defaults — the motion regressor audit, end-to-end checks, and
+which older study copies need rerunning — is in [`VALIDATION.md`](VALIDATION.md).
+
 ## Contents
 
 - [What this is](#what-this-is)
@@ -75,10 +78,8 @@ design. Both pairs publish the same `s3`.
 > **Build these from the repo, not from another study's copies.** Copying a
 > previous study's renamed scripts and search-replacing the prefix is tempting,
 > because they already carry the study-specific settings - but those copies were
-> frozen when made and drift. Measured 2026-10-01, one study's second-level copies
-> were 66-628 lines behind the current templates, two of them
-> `core_scripts_to_run_without_modifying` missing more than half their current
-> content plus two upstream fixes. Download fresh and port only the genuinely
+> frozen when made and drift, by hundreds of lines and missed fixes (measured in
+> [`VALIDATION.md`](VALIDATION.md#the-scripts-drift-of-study-copies)). Download fresh and port only the genuinely
 > study-specific values; check the template's history
 > (`git log -L '/^<option> /,+1:<file>'`) to tell a real study choice from a
 > default that has since moved on.
@@ -124,9 +125,11 @@ with Lukas if in doubt.
 | `spikes_percent_threshold` | `0.15` | Proportion of volumes flagged as spikes above which a warning is printed |
 | `vif_thresh` | `2` | Variance inflation factor above which `s3` flags a regressor. Sensible range 1.3 (stringent) to 5 (lenient) |
 
-`movement_reg_quadratic` (default `true`) sits directly on `LaBGAS_options`, not under
-`mandatory`; set it `false` to omit the quadratic terms of the motion parameters and their
-derivatives.
+`movement_reg_quadratic` (default `false` in `s1`, `s1a` and `s1b`; `true` in `s1`/`s1b`
+before 2026-12-22) sits directly on `LaBGAS_options`, not under `mandatory`; set it `true`
+to add the quadratic terms of the motion parameters and their derivatives. The default
+follows the motion regressor audit (variant C, first applied in proj_discoverie's re-analysis): it kept essentially all of the correction at
+lower collinearity — see [`VALIDATION.md`](VALIDATION.md#variant-c--dropping-the-quadratics).
 
 ### `LaBGAS_options.subjs2analyze` (optional)
 
@@ -236,12 +239,17 @@ output directly, and the coupling is tighter than it looks:
 `s2` writes one `noise_regs.mat` per run, containing a matrix `R` in the format SPM and the
 CANlab GLM tools expect. By default it holds:
 
-1. **24 head motion parameters** — the six realignment parameters, their first derivatives,
-   and the quadratic terms of both, standardized. The derivatives are recomputed from the
-   parameters rather than taken from fMRIPrep, and the quadratics are computed last so they
-   stay orthogonal. Set `movement_reg_quadratic = false` for the 12-column version.
+1. **12 head motion parameters** — the six realignment parameters and their first
+   derivatives, standardized. The derivatives are recomputed from the parameters rather
+   than taken from fMRIPrep. Set `movement_reg_quadratic = true` for the 24-column version
+   with the quadratic terms of both, computed last so they stay orthogonal (the default
+   before 2026-12-22).
    Rationale: CANlab's [first-level SPM12
    tutorial](https://canlab.github.io/_pages/tutorials/html/first_level_spm12.html).
+   **Models fitted before 2026-09-10 used a wrong motion block** (first and second
+   derivatives instead of parameters plus derivatives) and need refitting; whether that
+   changed a study's results, and the case for dropping the quadratics, is in the
+   [motion regressor audit](VALIDATION.md#motion-regressor-audit).
 2. **The global CSF signal**, taken straight from fMRIPrep's `csf` confound column.
 3. **Spike regressors**, per `spike_def` — either fMRIPrep's `motion_outlier` columns, or
    CANlab's Mahalanobis-distance spikes plus non-redundant DVARS spikes. Redundant spike
@@ -349,10 +357,8 @@ at second level, because first-level models have no `results/` directory.
 
 `s2`/`s2a` do **not** pass `maxHeight`/`maxWidth`, matching the second-level scripts.
 `LaBGAScore_prov_publish` does not set them by default either, because `publish()` applies
-them by resizing the PNG on disk — detail is lost, not merely displayed smaller. They used to
-be passed here as `800`/`1600`; that became inert once the figures were sized by
-`plugin_set_figure_size` (12 × 7.5 in is 864 × 540 px, well inside those caps), and leaving
-them in would only have silently downsampled a larger figure someone set later.
+them by resizing the PNG on disk — detail is lost, not merely displayed smaller. Why the old
+`800`/`1600` caps were dropped: [`VALIDATION.md`](VALIDATION.md#provenance-maxheightmaxwidth).
 
 This requires **LaBGAScore itself on the MATLAB path with subfolders**, since
 `prov_publish` lives in `clean/`. Full detail in
@@ -376,16 +382,63 @@ directory, and run again.
 
 ## `functions/`
 
-Two vendored copies of older CANlab functions:
-
-- `canlab_glm_subject_levels_old.m`
-- `canlab_glm_subject_levels_run1subject_old.m`
+| Function | Role |
+|---|---|
+| `canlab_glm_subject_levels_old.m`, `canlab_glm_subject_levels_run1subject_old.m` | Vendored copies of older CANlab functions, called by `s2`/`s2a` |
+| [`LaBGAScore_firstlevel_find_events.m`](functions/LaBGAScore_firstlevel_find_events.m) | Resolves one run's `events.tsv` by BIDS inheritance (run-specific file first, then up to the dataset root); called by `s2`/`s2a` and the motion diagnostic |
+| [`LaBGAScore_firstlevel_task_motion_diagnostics.m`](functions/LaBGAScore_firstlevel_task_motion_diagnostics.m) | Is head motion task-locked, consistently across subjects, and how far can it displace each contrast? |
+| [`LaBGAScore_firstlevel_refit_motion_comparison.m`](functions/LaBGAScore_firstlevel_refit_motion_comparison.m) | Does an already-fitted model need refitting with corrected motion regressors? |
 
 `s2`/`s2a` call the `_old` version deliberately. The current
 [`canlab_glm_subject_levels.m`](https://github.com/canlab/CanlabCore/blob/master/CanlabCore/GLM_Batch_tools/canlab_glm_subject_levels.m)
 changed how missing onset and duration files are handled, and errors out on the way these
 scripts write them ([`s2:942`](LaBGAScore_firstlevel_s2_fit_model.m#L942)). Keep the call
 pointed at the vendored copy unless you have re-tested against the current upstream one.
+
+### The two motion tools
+
+Written for the [motion regressor audit](VALIDATION.md#motion-regressor-audit); usable on
+any study.
+
+**`LaBGAScore_firstlevel_task_motion_diagnostics`** — reads only the fMRIPrep confound
+files and the BIDS events files, so it runs in seconds and needs no `SPM.mat` and no
+betas. Reports, per condition, the correlation between the convolved regressor and
+framewise displacement plus a one-sample *t* across subjects (the consistency test), and
+per contrast a leakage bound: how far a motion artifact can displace that contrast, in
+units of its own standard error, per unit ratio of artifact to residual noise. Only a
+motion-task coupling that is **consistent in sign across subjects** can bias a group map;
+an inconsistent one costs power. Look at this first for any study.
+
+```matlab
+[T,G] = LaBGAScore_firstlevel_task_motion_diagnostics(BIDSdir, fullfile(derivdir,'fmriprep'), ...
+    'dsgn', DSGN, 'tr', DSGN.tr, 'hpf', DSGN.hpf, ...
+    'quadratic', LaBGAS_options.movement_reg_quadratic, 'task', '<label>')
+```
+
+**`LaBGAScore_firstlevel_refit_motion_comparison`** — settles empirically what the bound
+can only bracket, by refitting each subject's model from its own `SPM.mat`, changing only
+the motion block:
+
+- **A** exactly as fitted, **B** the corrected expansion, **C** B without the quadratic
+  terms
+- everything else held identical, so differences are attributable to the motion columns
+  alone
+- `r_A_vs_original` validates the rebuild: it must be > 0.999 or nothing else in the
+  table means anything
+
+```matlab
+OUT = LaBGAScore_firstlevel_refit_motion_comparison(DSGN.modeldir, 'nmotion', 24)
+OUT = LaBGAScore_firstlevel_refit_motion_comparison(DSGN.modeldir, 'nmotion', 24, 'variants', {'C'})
+```
+
+A and B run by default, because the question the tool exists for is whether an
+already-fitted model needs re-running. C is opt-in, and answers the separate question of
+which corrected model to re-run *with*; it is ignored when the existing model has 12
+motion columns, where B and C coincide.
+
+`nmotion` describes the **existing** model, not the variants. Datasets are left clean:
+unzipped images are removed on exit, the output tree self-ignores, and the working
+directory is restored.
 
 ## Dependencies
 
@@ -409,12 +462,10 @@ side-effect-free script.
 - **Figure sizing is shared with second level.** The design plots in `s2`/`s2a` and the
   montages in `s3` are sized by
   [`plugin_set_figure_size`](../figures/plugin_set_figure_size.m) (LaBGAScore `figures/`),
-  the same helper the second-level templates use, to a 12 × 7.5 inch canvas. It replaced
-  `WindowState 'maximized'`, which is a **no-op without a window manager**: headless — now
-  the default way to run these scripts — the figure simply stayed at MATLAB's default
-  560 × 420, so panels came out cramped and point-based fonts rendered relatively too large.
-  Montage titles are scaled by the same helper (`titlescale`, default 2/3) rather than
-  carrying an explicit 18 pt, which is what the second-level reports settled on.
+  the same helper the second-level templates use, to a 12 × 7.5 inch canvas. Montage titles
+  are scaled by the same helper (`titlescale`, default 2/3). Do not bring back
+  `WindowState 'maximized'`: it is a no-op without a window manager, i.e. headless (see
+  [`VALIDATION.md`](VALIDATION.md#known-limitations-figure-sizing)).
 - **Report figures depend on how you run the script.** Headless — the default — `publish()`
   *prints* figures, so no display setting affects them and their size is not capped by any
   screen. Run interactively in X2go only for higher-resolution figures (72 dpi headless
@@ -430,6 +481,5 @@ side-effect-free script.
   ```
   `checkcode` catches parse errors but not undefined variables, missing functions, or wrong
   indexing — the defect classes that actually occur here. Read the code path.
-- **Two defects were fixed on 2026/09/02** that affected whether a model ran at all:
-  designs with parametric modulators errored in the single-session path, and under
-  `LaBGAS_options.subjs2analyze` the `s2a` subject loop either fit nothing or errored.
+- **Study copies older than 2026-09-02** can fail to run (parametric modulators in `s2`,
+  `subjs2analyze` in `s2a`) — see [`VALIDATION.md`](VALIDATION.md#known-limitations-defects-fixed-on-2026-09-02).

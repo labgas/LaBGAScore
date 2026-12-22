@@ -13,16 +13,19 @@ cross-dependencies.
 
 > **Status: partly exercised in SAS.** The default `eta2_method=FROM_F` path of
 > `%mixed_effectsize` has been run against real models and agrees with the
-> arithmetic, which has also been cross-validated against R and Python.
+> arithmetic, which has also been
+> [cross-validated against R and Python](../VALIDATION.md#cross-validated-against-r-and-python-2026-09-01).
 > **Still unexercised:** `eta2_method=DIRECT`, `model=MIXED`,
 > `residtype=CONDITIONAL`, the degrees-of-freedom diagnostics, and
 > `es_identify.sas` in full. Confirm the output before any of those goes into
 > a manuscript, and narrow this notice as they are covered.
 
 The macro headers are the reference for **usage, parameters and output**; this
-README carries everything else — why the macros exist, the defect in the
-published method they replace, the choices to make before calling them, and the
-caveats to state in a Methods section.
+README carries why the macros exist, the defect in the published method they
+replace, the choices to make before calling them, and the caveats to state in a
+Methods section. The evidence (the regimes in which the published formula fails,
+cross-validation against R and Python, the measured errors, the ME/CFS audit) is
+in [`../VALIDATION.md`](../VALIDATION.md#sas-macros).
 
 ---
 
@@ -32,14 +35,9 @@ The method previously used in this lab comes from a published SAS Users Group
 paper — Tippey KG & Longnecker MT, *An Ad Hoc Method for Computing Pseudo-Effect
 Size for Mixed Models*, Texas A&M University — by way of an in-house adaptation
 (*Calculation of effect size following marginal linear mixed models*,
-B. Dalile, 3 December 2021).
-
-It computes three statistics — `eta_2`, `omega_2` and `partial_eta_2` — into one
-dataset, so it is easy to report one of them under the name of another. (The
-replacement macro drops omega-squared altogether; LaBGAS does not report it.) In the
-ME/CFS analysis that is *not* what happened: the reported quantity was
-`partial_eta_2` itself. **The name was right and the arithmetic was wrong**,
-which is the harder failure to spot. It forms the error sum of squares as
+B. Dalile, 3 December 2021). It computes `eta_2`, `omega_2` and `partial_eta_2`
+into one dataset, so it is easy to report one under the name of another; but its
+`partial_eta_2` is itself wrong. It forms the error sum of squares as
 
 ```sas
 ss_error = mse * (_freq_ - numdf);
@@ -49,73 +47,20 @@ which uses the **number of observations** minus the effect's **numerator**
 degrees of freedom, where the model's **denominator** degrees of freedom belong.
 **That line is verbatim in the published macro's appendix** — this is a defect
 in the method as published, not a local slip, and any analysis built on that
-paper inherits it.
+paper inherits it. The result is right only when `N_obs − numdf` happens to equal
+`DenDF`; `_freq_` moreover counts observations *read*, not *used*
+([when it bites, and by how much](../VALIDATION.md#why-these-exist-the-published-defect)).
 
-### When it bites, and when it does not
+When auditing an old results table the question is not *"was this script used"*,
+nor *"does the effect cross subjects"*, but ***"which df method was in force, and
+did the residuals dataset hold only the rows that were fitted"*** —
+[`es_identify.sas`](#es_identifysas) settles which statistic was reported.
 
-Substituting the definitions, the `mse` cancels out entirely and the expression
-reduces to
-
-```
-numdf*F / (numdf*F + N_obs - numdf)
-```
-
-against the correct `numdf*F / (numdf*F + DenDF)`. **The two agree if and only if
-`N_obs - numdf = DenDF`**, and that needs two independent things to hold: the
-residuals dataset must contain only the rows the model fitted, and `DenDF` must
-be the observation-scale residual df.
-
-The second is decided by the **df method in force** — not by whether the effect
-crosses subjects:
-
-| Df method | Where `DenDF` lands | The old formula |
-|---|---|---|
-| **Containment**, falling through — a `RANDOM` statement is present and no random effect contains the fixed effect | observation scale, `N − rank(XZ)`, for *every* effect | **agrees**, between- and within-subject alike |
-| **Between-Within** with a residual variance term (`CS`, `VC`, `AR(1)`) | stratifies: within ≈ observation scale, between = participant scale | agrees for within-subject effects, **fails** for between-subject ones |
-| **Between-Within** under `type=UN` | participant scale for *every* effect — a saturated R-side leaves no within-subject stratum | **fails for all**, within-subject effects included |
-| `kr` / `kr2` / `satterth` | fractional, in general neither scale | **fails** |
-
-The published paper's worked example is the **second** case, which is why the
-between/within distinction looks like the governing one. Case 1 (fev1: 72
-patients × 8 hours = 576 observations) reports partial eta-squared .029 / .082 /
-.057 for Drug / Hour / Drug×Hour. Recomputed against the design's real
-denominator df:
-
-| Effect | published | correct | error |
-|---|---|---|---|
-| Drug (**between**) | 0.029 | 0.199 | **6.9×** |
-| Hour (within) | 0.082 | 0.095 | 1.2× |
-| Drug×Hour (within) | 0.057 | 0.066 | 1.2× |
-
-Do not generalise from it. A project whose models all carry a `RANDOM` statement
-lands in the *first* row and agrees to within 1–2% even for between-subject
-factors — which is why the bug survived so long. When auditing an old results
-table the question is not *"was this script used"*, nor *"does the effect cross
-subjects"*, but ***"which df method was in force, and did the residuals dataset
-hold only the rows that were fitted"***.
-
-### `_freq_` is observations READ, not observations USED
-
-Worse still, `_freq_` counts rows in the `OUTPM=` dataset — and `OUTPM=` keeps
-one row per observation the procedure **read**, including rows dropped for a
-missing response or covariate. In a long file laid out on the longest outcome's
-timepoint grid the gap is large:
-
-| | rows read | rows used | `DenDF` |
-|---|---|---|---|
-| every model on the ME/CFS long file | 1384 | 483 – 1312 | 124 – 161 |
-
-So `_freq_` took the value 1384 in *every* model regardless of how many
-observations that model actually fitted, while the denominator df it was
-standing in for ranged from 124 to 161. Published partial eta-squared values
-came out between 3× and 9× too small.
-
-**This macro is immune by construction.** `partial_eta2`, `partial_epsilon2`
-and the confidence interval read only the Type 3 table, where `DenDF` already
-reflects the observations the model fitted. `eta2` filters the residuals dataset to rows with a non-missing residual before taking
-any sum of squares, so `SS_total`, `SS_error` and `N_OBS` all describe the same
-set of rows — the fitted ones — and the macro prints a NOTE giving both counts
-whenever they differ.
+**`%mixed_effectsize` is immune by construction:** `partial_eta2`, `partial_epsilon2`
+and the confidence interval read only the Type 3 table, whose `DenDF` already
+reflects the observations fitted; `eta2` filters the residuals to rows with a
+non-missing residual first, so `SS_total`, `SS_error` and `N_OBS` describe the
+same fitted rows, and the macro prints a NOTE whenever rows read and used differ.
 
 ### The fix
 
@@ -230,6 +175,246 @@ statement has no BLUPs, so `OUTP=` and `OUTPM=` are identical.
 The macro cannot tell `OUTPM=` from `OUTP=` by inspection, so it prints a NOTE
 stating which it assumed rather than guessing. Read the log.
 
+### Choose a denominator-df method
+
+Everything here depends on `DenDF`, so this is the most consequential choice
+upstream of the macro.
+
+> #### LaBGAS standard: `ddfm=kr2`
+>
+> ```sas
+> model y = <effects> / ddfm = kr2 outpm = <out>;
+> ```
+>
+> On the MODEL statement of every mixed or marginal model, unless there is a
+> stated reason not to. Fall back in this order, and **record which was
+> used** — the effect sizes depend on it:
+>
+> `kr2` → `kr` (SAS/STAT older than 12.1 has no KR2) → `satterth` (KR will
+> not converge, or is far too slow).
+>
+> **Decide it before you look at the p values.** Kenward-Roger moves p in
+> both directions and can cross 0.05 — measured on real models, an
+> interaction went 0.0470 → 0.0596 while another went 0.0312 → 0.0411.
+> Switching method after seeing the result is a post-hoc choice, which is the
+> strongest argument there is for a blanket rule rather than a per-model one.
+>
+> This is a decision about consistency, not a claim that Kenward-Roger is
+> universally best. SAS otherwise picks one of two defaults for you depending
+> on whether a `RANDOM` statement happens to be present, and those two are on
+> completely different scales (see below). Naming the method removes that
+> accident, makes effect sizes comparable across models and papers, and gets
+> the small-sample covariance correction as well.
+>
+> Three conditions. **KR and KR2 are defined for `METHOD=REML`** (the default)
+> — a likelihood-ratio test on *fixed* effects needs ML, where KR does not
+> apply, so do not mix the two in one table. **If a variance component is
+> estimated at the boundary** (`0` in Covariance Parameter Estimates) the
+> adjustment is built on a Hessian at that boundary; check before trusting the
+> df. And KR **can be slow or fail on a large unstructured V** — SAS can only
+> block the problem when the `RANDOM` and `REPEATED` subject effects nest, so
+> fix the blocking first (see below: adding a `subject=` to the random effect
+> does *not* fix it if that grouping is not the repeated-measures subject).
+
+The point is not that Kenward-Roger is universally best. It is that the
+default containment / between-within methods do not account for the
+covariance parameters having been *estimated*. In compound-symmetry and
+split-plot settings that can make them markedly anticonservative. Under
+**unstructured** covariance, as the section below sets out, the default df
+are close to exact and KR earns its place for the covariance correction
+instead.
+
+#### Which default you get is decided by your MODEL statements
+
+The two SAS defaults are on **completely different scales**, and which one
+applies is a one-line difference in the code. From the
+[SAS documentation for `DDFM=`](https://documentation.sas.com/doc/en/pgmsascdc/v_078/statug/statug_mixed_syntax10.htm#statug.mixed.modelstmt_ddfm):
+
+> "DDFM=CONTAIN … is the default when you specify a RANDOM statement. The
+> DDFM=BETWITHIN option is the default for REPEATED statement specifications
+> (with no RANDOM statements)."
+
+| Default | Rule | Consequence for a **subject-level** predictor |
+|---|---|---|
+| `CONTAIN`<br/>(a RANDOM statement is present) | an effect takes the df of the smallest RANDOM effect that *contains* it; *"if no effects are found, the DDF for A is set equal to the residual degrees of freedom, N − rank(XZ)"* | contained by no G-side random effect unless one is nested in subject → falls through to **observation-scale** df |
+| `BETWITHIN`<br/>(REPEATED only, no RANDOM) | splits residual df into between- and within-subject, then *"checks whether a fixed effect changes within any subject. If so, it assigns within-subject degrees of freedom … otherwise … between-subject"* | gets **subject-scale** df |
+
+Two repeated-measures models of the same shape, differing by one statement,
+land on opposite sides of this:
+
+```
+repeated <time> / subject=<id> type=un;          (no RANDOM)
+    -> Between-Within. A between-subject predictor gets SUBJECT-scale df,
+       ~ n_subjects - rank(between-X).
+
+repeated <time> / subject=<id> type=un;
+random   <grp>;                                  (RANDOM present)
+    -> Containment. If <grp> contains no fixed effect -- the usual case for
+       a grouping ABOVE subject, such as site, study or batch -- every fixed
+       effect falls through to the residual df, N - rank(XZ), on the
+       OBSERVATION scale. A subject-level predictor then carries far more
+       denominator df than there are subjects.
+```
+
+Same data, same covariance structure, same F values — but partial
+eta-squared from the second can be several times smaller than from the first,
+because it is conditioned on `DenDF`. Nothing about the *test* changes.
+
+A related trap in the same situation. SAS can only process the problem by
+subject when the `RANDOM` and `REPEATED` subject effects **nest**; when they
+do not, the Dimensions table reports `Subjects = 1` with `Max Obs per
+Subject = N`, and the subject count is not a usable bound. Two cases, not
+one:
+
+- a `RANDOM` effect with **no `subject=` option** at all, which spans
+  subjects; and
+- a `RANDOM` effect whose `subject=` names a **different grouping** from the
+  `REPEATED` statement. Verified on real models: `random intercept /
+  subject=<grouping>` beside `repeated <time> / subject=<id>` still reports
+  `Subjects = 1`, `Max Obs per Subject = N`.
+
+So **adding a `subject=` to the random effect does not by itself fix the
+blocking** — the grouping has to be the repeated-measures subject, or nest
+within it. This is why the macro takes `nsubjects=` explicitly and refuses to
+use a reported `Subjects ≤ 1`.
+
+#### What the macro checks
+
+Give it `modelinfo=`, `dimensions=`, `nsubjects=` and optionally `between=`
+and it will do the arithmetic instead of leaving it to you:
+
+```sas
+proc mixed data = mydata;
+    class id group time;
+    model y = group|time / outpm = outpm_y ddfm = kr2;
+    repeated time / subject = id type = un;
+    ods output tests3 = t3  modelinfo = mi  dimensions = dm;
+run;
+
+%mixed_effectsize(tests3 = t3, resids = outpm_y, dv = y,
+                  modelinfo = mi, dimensions = dm,
+                  nsubjects = 164, between = Group Centered_BMI);
+```
+
+| Check | Fires when |
+|---|---|
+| **Between-subject df bound** | any effect (or any named in `between=`) has `DenDF` > the subject count. Such an effect has at most one independent unit per subject, so its `DenDF` is on the observation scale rather than the subject scale. New `dendf_ratio` column. |
+| **Containment fall-through** | `Degrees of Freedom Method` is Containment — explains that a subject-level predictor lands on observation-scale df, and reports `Columns in Z`. |
+| **Unusable subject count** | Dimensions reports `Subjects = 1`, i.e. the `RANDOM` and `REPEATED` subject effects do not nest so SAS could not block; asks for `nsubjects=`. |
+| **Default df method** | every `DenDF` is a whole number *and* `modelinfo=` did not report Kenward-Roger or Satterthwaite. Suppressed when the method is known, because KR can also return whole-number df. |
+
+**None of this makes the test wrong.** The GLS standard error already uses
+the fitted covariance structure, so the estimate, its SE and the p-value are
+unaffected in any material way — at these degrees of freedom the F
+distribution is nearly chi-squared, so moving a between-subject predictor
+from observation-scale to subject-scale df typically shifts p in the fourth
+decimal.
+
+What it means is that **`partial_eta2` is conditioned on the df method**. A
+mixed model has no sum-of-squares decomposition, so partial eta-squared has
+no df-free value: it is *defined* through F and `DenDF`. Under subject-scale df the same F gives a value roughly
+`dendf_ratio` times larger. Neither is "the truth" — they answer the question
+with different denominators.
+
+Two ways to report responsibly without re-fitting anything:
+
+- state the df method beside the effect size, so a reader can recompute it
+  from the F and df in the same table; or
+- report an **estimate with a confidence interval** for the effects in
+  question, which does not depend on the df method at all. For a continuous
+  or two-level predictor that is more interpretable than any
+  variance-explained measure anyway.
+
+`eta2_method = DIRECT` is a third route: a real Type III sum-of-squares
+decomposition is df-independent by construction.
+
+| Option (on the `MODEL` statement) | What it does | When |
+|---|---|---|
+| **`ddfm=kr2`** | Kenward-Roger with the Kenward & Roger (2009) precision estimator. Inflates the fixed-effect covariance matrix to allow for the covariance parameters having been *estimated*, **and** derives a Satterthwaite-type df from it — so it changes both F and `DenDF`. | **the LaBGAS standard**, everywhere |
+| `ddfm=kr` | Kenward & Roger (1997). **Identical to `kr2` for a covariance structure that is linear in its parameters** — `UN`, `CS`, `VC`, `TOEP`, i.e. the LaBGAS common case. The two differ only for **nonlinear** structures — `AR(1)`, `ARH(1)`, `CSH`, `TOEPH`, `SP()` — where the KR second-order term *"can result in standard error shrinkage"* and the adjusted matrix *"can then be indefinite and is not invariant under reparameterization"* ([SAS](http://support.sas.com/documentation/cdl/en/statug/68162/HTML/default/statug_glimmix_details40.htm)). | only where `kr2` is unavailable |
+| `ddfm=kr(firstorder)` | drops the second-derivative term from the adjustment | subsumed by `kr2`; no reason to choose it |
+| `ddfm=satterth` | df adjustment only, no covariance correction | acceptable fallback: usually close to KR, and less prone to convergence trouble |
+| `ddfm=contain` / `betwithin` / `residual` | the SAS defaults | fine in large balanced designs, and fine under `type=UN` (see below). Not wrong — but they do not allow for the covariance parameters having been estimated, and they leave the choice to SAS |
+| `empirical=mbn` / `morel`<br/>(on the `PROC MIXED` statement, **not** `MODEL`) | sandwich estimator with a small-sample correction | consider it **instead** of KR when the covariance *structure* itself is doubtful — KR is model-based and gives a precise df for the model you specified, right or wrong |
+
+Why `kr2` and not `kr` as the standard: for the structures we normally use
+the two are the same estimator, so nothing moves; for the ones we
+occasionally use they are not, and `kr2` is the one that behaves. It is a
+strict superset, which is what makes a single blanket rule defensible. In a
+Methods section write "second-order Kenward-Roger (Kenward & Roger 2009;
+SAS `DDFM=KENWARDROGER2`)" — plain "Kenward-Roger" is now ambiguous.
+
+KR and KR2 are computationally heavier than the defaults and can be slow or
+fail with large unstructured matrices.
+
+**The macro runs fine on any of these, the SAS defaults included.** Nothing
+about the df method can stop it — every df diagnostic is `NOTE`/`WARNING`
+text, never an abort. What changes is the *interpretation*, as above:
+`partial_eta2` is conditioned on `DenDF`, so state the df method beside it.
+
+#### The unstructured case — read this before "fixing" a df method
+
+With `repeated <time> / subject=<id> type=UN`, Model Information shows
+
+```
+Covariance Structure       Unstructured
+Residual Variance Method   None
+Degrees of Freedom Method  Between-Within
+```
+
+and SAS prints **the same `DenDF` for every effect**. With a saturated R-side
+matrix there is no residual variance left over, so Between-Within has no
+within-subject stratum and falls back to `n_subjects − rank(between-X)` for
+everything.
+
+**That is very nearly correct, and not the pathology it appears to be.** Under
+UN the independent units are the *subjects*, for a within-subject contrast as
+much as a between-subject one — the estimator is a mean of within-subject
+differences over n people, not an average over n×t quasi-independent
+observations. The exact multivariate (Hotelling/Wilks) denominator df are
+
+```
+between-subject effect :  n − rank(between-X)
+within-subject effect  :  n − rank(between-X) − q + 1
+```
+
+Against the exact multivariate test on a simulated non-spherical UN design, SAS's
+single df was within two of the exact values and moved partial eta-squared
+negligibly ([evidence](../VALIDATION.md#denominator-df-under-unstructured-covariance)).
+
+Do **not** expect a within-subject df of `n×t − n − rank` here. That is the
+compound-symmetry / split-plot answer, it does not apply under UN, and
+assuming it overstates the correction several-fold.
+
+So under UN the reason to request KR is not the degrees of freedom — those
+are already close to exact. It is the *other* thing KR does: inflating the
+fixed-effects covariance matrix to allow for the covariance parameters having
+been estimated (ten of them for four timepoints). Expect KR to move F, and
+hence p and the effect sizes, slightly downward. It matters most with
+substantial missingness.
+
+**Sanity check for other structures** (CS, VC, AR(1) *with* a residual term):
+there a within-subject effect should carry substantially more denominator df
+than a between-subject one. If every effect shows the same `DenDF` and the
+structure is not unstructured, the df method is not stratifying. The macro
+emits a NOTE covering both cases, and another when every `DenDF` is a whole
+number — which *usually* means neither KR nor Satterthwaite was asked for,
+but is not proof: Kenward-Roger can return whole-number df (measured: `kr2`
+giving exactly 195 and 199 on real models). Pass `modelinfo=` and the macro
+reads the df method from Model Information instead of guessing, and stays
+quiet when the method is already Kenward-Roger or Satterthwaite.
+
+- Kenward MG, Roger JH. Small sample inference for fixed effects from
+  restricted maximum likelihood. *Biometrics* 1997;53(3):983–997.
+- Kenward MG, Roger JH. An improved approximation to the precision of fixed
+  effects from restricted maximum likelihood. *Comput Stat Data Anal*
+  2009;53:2583–2595.
+- Schaalje GB, McBride JB, Fellingham GW. Adequacy of approximations to
+  distributions of test statistics in complex mixed linear models.
+  *J Agric Biol Environ Stat* 2002;7(4):512–524.
+
+Verify page numbers before either goes into a Methods section.
+
 ### Which statistic to report
 
 Report `partial_eta2`. It is the convention in this literature, and a reader
@@ -278,20 +463,10 @@ more directly interpretable than any variance-explained measure.
      than the OLS F for the same effect.
 
    The net error is the **product** of the two, and they can compound or partly
-   cancel. Cross-checked against R (`effectsize`, `lme4`/`lmerTest`) and Python
-   (`pingouin`, `statsmodels`) on a simulated 120-subject x 4-timepoint design:
-
-   | effect | `N_obs/DenDF` | MSE inflation | actual eta² error |
-   |---|---|---|---|
-   | group (between) | 4.10 | 4.03 | **1.29×** |
-   | time (within) | 1.36 | 1.34 | **4.47×** |
-   | group × time | 1.36 | 1.34 | **4.47×** |
-
-   So the error is **not** predictable from the degrees of freedom, and
-   `NOBS_DENDF` diagnoses (a) only — it is not a correction factor, and the
-   worst row here has the *smaller* ratio. An earlier version of this README
-   said the inflation was roughly `N_obs / DenDF`. That was wrong; the table
-   above is the evidence. The macro now warns on every row under `FROM_F`.
+   cancel, so it is **not** predictable from the degrees of freedom:
+   `NOBS_DENDF` diagnoses (a) only and is not a correction factor
+   ([measured errors](../VALIDATION.md#eta-squared-reconstructed-from-f-measured-error-caveat-2)).
+   The macro warns on every row under `FROM_F`.
 
    **`partial_eta2` and `partial_epsilon2` are not
    affected** — they use only `NumDF`, `DenDF` and `FValue`. This caveat is
@@ -306,279 +481,9 @@ more directly interpretable than any variance-explained measure.
 4. The confidence interval inverts the noncentral F distribution
    (Steiger 2004) using N = `NumDF + DenDF + 1`. With Kenward-Roger df that N
    is an approximation, so the interval is approximate.
-5. **Choose a denominator-df method deliberately.** Everything here depends on
-   `DenDF`, so this is the most consequential choice upstream of the macro.
-
-   > ### LaBGAS standard: `ddfm=kr2`
-   >
-   > ```sas
-   > model y = <effects> / ddfm = kr2 outpm = <out>;
-   > ```
-   >
-   > On the MODEL statement of every mixed or marginal model, unless there is a
-   > stated reason not to. Fall back in this order, and **record which was
-   > used** — the effect sizes depend on it:
-   >
-   > `kr2` → `kr` (SAS/STAT older than 12.1 has no KR2) → `satterth` (KR will
-   > not converge, or is far too slow).
-   >
-   > **Decide it before you look at the p values.** Kenward-Roger moves p in
-   > both directions and can cross 0.05 — measured on real models, an
-   > interaction went 0.0470 → 0.0596 while another went 0.0312 → 0.0411.
-   > Switching method after seeing the result is a post-hoc choice, which is the
-   > strongest argument there is for a blanket rule rather than a per-model one.
-   >
-   > This is a decision about consistency, not a claim that Kenward-Roger is
-   > universally best. SAS otherwise picks one of two defaults for you depending
-   > on whether a `RANDOM` statement happens to be present, and those two are on
-   > completely different scales (see below). Naming the method removes that
-   > accident, makes effect sizes comparable across models and papers, and gets
-   > the small-sample covariance correction as well.
-   >
-   > Three conditions. **KR and KR2 are defined for `METHOD=REML`** (the default)
-   > — a likelihood-ratio test on *fixed* effects needs ML, where KR does not
-   > apply, so do not mix the two in one table. **If a variance component is
-   > estimated at the boundary** (`0` in Covariance Parameter Estimates) the
-   > adjustment is built on a Hessian at that boundary; check before trusting the
-   > df. And KR **can be slow or fail on a large unstructured V** — SAS can only
-   > block the problem when the `RANDOM` and `REPEATED` subject effects nest, so
-   > fix the blocking first (see below: adding a `subject=` to the random effect
-   > does *not* fix it if that grouping is not the repeated-measures subject).
-
-   The point is not that Kenward-Roger is universally best. It is that the
-   default containment / between-within methods do not account for the
-   covariance parameters having been *estimated*. In compound-symmetry and
-   split-plot settings that can make them markedly anticonservative. Under
-   **unstructured** covariance, as the section below sets out, the default df
-   are close to exact and KR earns its place for the covariance correction
-   instead.
-
-   #### Which default you get is decided by your MODEL statements
-
-   The two SAS defaults are on **completely different scales**, and which one
-   applies is a one-line difference in the code. From the
-   [SAS documentation for `DDFM=`](https://documentation.sas.com/doc/en/pgmsascdc/v_078/statug/statug_mixed_syntax10.htm#statug.mixed.modelstmt_ddfm):
-
-   > "DDFM=CONTAIN … is the default when you specify a RANDOM statement. The
-   > DDFM=BETWITHIN option is the default for REPEATED statement specifications
-   > (with no RANDOM statements)."
-
-   | Default | Rule | Consequence for a **subject-level** predictor |
-   |---|---|---|
-   | `CONTAIN`<br/>(a RANDOM statement is present) | an effect takes the df of the smallest RANDOM effect that *contains* it; *"if no effects are found, the DDF for A is set equal to the residual degrees of freedom, N − rank(XZ)"* | contained by no G-side random effect unless one is nested in subject → falls through to **observation-scale** df |
-   | `BETWITHIN`<br/>(REPEATED only, no RANDOM) | splits residual df into between- and within-subject, then *"checks whether a fixed effect changes within any subject. If so, it assigns within-subject degrees of freedom … otherwise … between-subject"* | gets **subject-scale** df |
-
-   Two repeated-measures models of the same shape, differing by one statement,
-   land on opposite sides of this:
-
-   ```
-   repeated <time> / subject=<id> type=un;          (no RANDOM)
-       -> Between-Within. A between-subject predictor gets SUBJECT-scale df,
-          ~ n_subjects - rank(between-X).
-
-   repeated <time> / subject=<id> type=un;
-   random   <grp>;                                  (RANDOM present)
-       -> Containment. If <grp> contains no fixed effect -- the usual case for
-          a grouping ABOVE subject, such as site, study or batch -- every fixed
-          effect falls through to the residual df, N - rank(XZ), on the
-          OBSERVATION scale. A subject-level predictor then carries far more
-          denominator df than there are subjects.
-   ```
-
-   Same data, same covariance structure, same F values — but partial
-   eta-squared from the second can be several times smaller than from the first,
-   because it is conditioned on `DenDF`. Nothing about the *test* changes.
-
-   A related trap in the same situation. SAS can only process the problem by
-   subject when the `RANDOM` and `REPEATED` subject effects **nest**; when they
-   do not, the Dimensions table reports `Subjects = 1` with `Max Obs per
-   Subject = N`, and the subject count is not a usable bound. Two cases, not
-   one:
-
-   - a `RANDOM` effect with **no `subject=` option** at all, which spans
-     subjects; and
-   - a `RANDOM` effect whose `subject=` names a **different grouping** from the
-     `REPEATED` statement. Verified on real models: `random intercept /
-     subject=<grouping>` beside `repeated <time> / subject=<id>` still reports
-     `Subjects = 1`, `Max Obs per Subject = N`.
-
-   So **adding a `subject=` to the random effect does not by itself fix the
-   blocking** — the grouping has to be the repeated-measures subject, or nest
-   within it. This is why the macro takes `nsubjects=` explicitly and refuses to
-   use a reported `Subjects ≤ 1`.
-
-   #### What the macro checks
-
-   Give it `modelinfo=`, `dimensions=`, `nsubjects=` and optionally `between=`
-   and it will do the arithmetic instead of leaving it to you:
-
-   ```sas
-   proc mixed data = mydata;
-       class id group time;
-       model y = group|time / outpm = outpm_y ddfm = kr2;
-       repeated time / subject = id type = un;
-       ods output tests3 = t3  modelinfo = mi  dimensions = dm;
-   run;
-
-   %mixed_effectsize(tests3 = t3, resids = outpm_y, dv = y,
-                     modelinfo = mi, dimensions = dm,
-                     nsubjects = 164, between = Group Centered_BMI);
-   ```
-
-   | Check | Fires when |
-   |---|---|
-   | **Between-subject df bound** | any effect (or any named in `between=`) has `DenDF` > the subject count. Such an effect has at most one independent unit per subject, so its `DenDF` is on the observation scale rather than the subject scale. New `dendf_ratio` column. |
-   | **Containment fall-through** | `Degrees of Freedom Method` is Containment — explains that a subject-level predictor lands on observation-scale df, and reports `Columns in Z`. |
-   | **Unusable subject count** | Dimensions reports `Subjects = 1`, i.e. the `RANDOM` and `REPEATED` subject effects do not nest so SAS could not block; asks for `nsubjects=`. |
-   | **Default df method** | every `DenDF` is a whole number *and* `modelinfo=` did not report Kenward-Roger or Satterthwaite. Suppressed when the method is known, because KR can also return whole-number df. |
-
-   **None of this makes the test wrong.** The GLS standard error already uses
-   the fitted covariance structure, so the estimate, its SE and the p-value are
-   unaffected in any material way — at these degrees of freedom the F
-   distribution is nearly chi-squared, so moving a between-subject predictor
-   from observation-scale to subject-scale df typically shifts p in the fourth
-   decimal.
-
-   What it means is that **`partial_eta2` is conditioned on the df method**. A
-   mixed model has no sum-of-squares decomposition, so partial eta-squared has
-   no df-free value: it is *defined* through F and `DenDF`. Under subject-scale df the same F gives a value roughly
-   `dendf_ratio` times larger. Neither is "the truth" — they answer the question
-   with different denominators.
-
-   Two ways to report responsibly without re-fitting anything:
-
-   - state the df method beside the effect size, so a reader can recompute it
-     from the F and df in the same table; or
-   - report an **estimate with a confidence interval** for the effects in
-     question, which does not depend on the df method at all. For a continuous
-     or two-level predictor that is more interpretable than any
-     variance-explained measure anyway.
-
-   `eta2_method = DIRECT` is a third route: a real Type III sum-of-squares
-   decomposition is df-independent by construction.
-
-   | Option (on the `MODEL` statement) | What it does | When |
-   |---|---|---|
-   | **`ddfm=kr2`** | Kenward-Roger with the Kenward & Roger (2009) precision estimator. Inflates the fixed-effect covariance matrix to allow for the covariance parameters having been *estimated*, **and** derives a Satterthwaite-type df from it — so it changes both F and `DenDF`. | **the LaBGAS standard**, everywhere |
-   | `ddfm=kr` | Kenward & Roger (1997). **Identical to `kr2` for a covariance structure that is linear in its parameters** — `UN`, `CS`, `VC`, `TOEP`, i.e. the LaBGAS common case. The two differ only for **nonlinear** structures — `AR(1)`, `ARH(1)`, `CSH`, `TOEPH`, `SP()` — where the KR second-order term *"can result in standard error shrinkage"* and the adjusted matrix *"can then be indefinite and is not invariant under reparameterization"* ([SAS](http://support.sas.com/documentation/cdl/en/statug/68162/HTML/default/statug_glimmix_details40.htm)). | only where `kr2` is unavailable |
-   | `ddfm=kr(firstorder)` | drops the second-derivative term from the adjustment | subsumed by `kr2`; no reason to choose it |
-   | `ddfm=satterth` | df adjustment only, no covariance correction | acceptable fallback: usually close to KR, and less prone to convergence trouble |
-   | `ddfm=contain` / `betwithin` / `residual` | the SAS defaults | fine in large balanced designs, and fine under `type=UN` (see below). Not wrong — but they do not allow for the covariance parameters having been estimated, and they leave the choice to SAS |
-   | `empirical=mbn` / `morel`<br/>(on the `PROC MIXED` statement, **not** `MODEL`) | sandwich estimator with a small-sample correction | consider it **instead** of KR when the covariance *structure* itself is doubtful — KR is model-based and gives a precise df for the model you specified, right or wrong |
-
-   Why `kr2` and not `kr` as the standard: for the structures we normally use
-   the two are the same estimator, so nothing moves; for the ones we
-   occasionally use they are not, and `kr2` is the one that behaves. It is a
-   strict superset, which is what makes a single blanket rule defensible. In a
-   Methods section write "second-order Kenward-Roger (Kenward & Roger 2009;
-   SAS `DDFM=KENWARDROGER2`)" — plain "Kenward-Roger" is now ambiguous.
-
-   KR and KR2 are computationally heavier than the defaults and can be slow or
-   fail with large unstructured matrices.
-
-   **The macro runs fine on any of these, the SAS defaults included.** Nothing
-   about the df method can stop it — every df diagnostic is `NOTE`/`WARNING`
-   text, never an abort. What changes is the *interpretation*, as above:
-   `partial_eta2` is conditioned on `DenDF`, so state the df method beside it.
-
-   #### The unstructured case — read this before "fixing" a df method
-
-   With `repeated <time> / subject=<id> type=UN`, Model Information shows
-
-   ```
-   Covariance Structure       Unstructured
-   Residual Variance Method   None
-   Degrees of Freedom Method  Between-Within
-   ```
-
-   and SAS prints **the same `DenDF` for every effect**. With a saturated R-side
-   matrix there is no residual variance left over, so Between-Within has no
-   within-subject stratum and falls back to `n_subjects − rank(between-X)` for
-   everything.
-
-   **That is very nearly correct, and not the pathology it appears to be.** Under
-   UN the independent units are the *subjects*, for a within-subject contrast as
-   much as a between-subject one — the estimator is a mean of within-subject
-   differences over n people, not an average over n×t quasi-independent
-   observations. The exact multivariate (Hotelling/Wilks) denominator df are
-
-   ```
-   between-subject effect :  n − rank(between-X)
-   within-subject effect  :  n − rank(between-X) − q + 1
-   ```
-
-   Verified against the exact multivariate test on a simulated 164-subject ×
-   4-timepoint design with a deliberately non-spherical UN covariance: exact df
-   were **161** (between) and **159** (within), where SAS printed 161 throughout.
-   Two df out of 160; the effect on partial eta-squared was at most 0.006.
-
-   Do **not** expect a within-subject df of `n×t − n − rank` here. That is the
-   compound-symmetry / split-plot answer, it does not apply under UN, and
-   assuming it overstates the correction several-fold.
-
-   So under UN the reason to request KR is not the degrees of freedom — those
-   are already close to exact. It is the *other* thing KR does: inflating the
-   fixed-effects covariance matrix to allow for the covariance parameters having
-   been estimated (ten of them for four timepoints). Expect KR to move F, and
-   hence p and the effect sizes, slightly downward. It matters most with
-   substantial missingness.
-
-   **Sanity check for other structures** (CS, VC, AR(1) *with* a residual term):
-   there a within-subject effect should carry substantially more denominator df
-   than a between-subject one. If every effect shows the same `DenDF` and the
-   structure is not unstructured, the df method is not stratifying. The macro
-   emits a NOTE covering both cases, and another when every `DenDF` is a whole
-   number — which *usually* means neither KR nor Satterthwaite was asked for,
-   but is not proof: Kenward-Roger can return whole-number df (measured: `kr2`
-   giving exactly 195 and 199 on real models). Pass `modelinfo=` and the macro
-   reads the df method from Model Information instead of guessing, and stays
-   quiet when the method is already Kenward-Roger or Satterthwaite.
-
-   - Kenward MG, Roger JH. Small sample inference for fixed effects from
-     restricted maximum likelihood. *Biometrics* 1997;53(3):983–997.
-   - Kenward MG, Roger JH. An improved approximation to the precision of fixed
-     effects from restricted maximum likelihood. *Comput Stat Data Anal*
-     2009;53:2583–2595.
-   - Schaalje GB, McBride JB, Fellingham GW. Adequacy of approximations to
-     distributions of test statistics in complex mixed linear models.
-     *J Agric Biol Environ Stat* 2002;7(4):512–524.
-
-   Verify page numbers before either goes into a Methods section.
-
-### Cross-validated against R and Python (2026-09-01)
-
-Simulated repeated-measures design — 120 subjects × 4 timepoints, between-subject
-`group`, within-subject `time`, subject-level covariate, random intercept —
-fitted with `lme4`/`lmerTest` (Kenward-Roger) and with `pingouin.mixed_anova`.
-
-**Partial eta-squared: exact agreement across three implementations.**
-
-| Implementation | Result |
-|---|---|
-| this macro — `(NumDF × F)/(NumDF × F + DenDF)` | reference |
-| R `effectsize::F_to_eta2()` | identical to 1e-16, 4/4 effects |
-| Python `pingouin.mixed_anova(effsize='np2')` | identical to 1e-16, 3/3 effects |
-
-pingouin arrives at it from a **real** repeated-measures sum-of-squares
-decomposition rather than from F, and still lands on the same number. That
-confirms the formula is an algebraic identity, not an approximation.
-
-**Confidence interval: this macro is the more accurate of the two.** Both invert
-the noncentral F. Checking where the returned bounds actually place the tail
-probability (target 0.975 / 0.025):
-
-| | lower | upper |
-|---|---|---|
-| this macro (`FNONCT`, exact inversion) | 0.975000 | 0.025000 |
-| R `effectsize` (optim-based NCP search) | 0.972129 | 0.020694 |
-
-Bounds differ by about 0.003–0.004 in eta-squared units. **Do not "correct" this
-macro to reproduce R's numbers** — R's are the approximate ones here.
-
-`eta2_method = DIRECT` was checked against `car::Anova(type=3)` in R and
-`statsmodels.anova_lm(typ=3)` in Python, both with sum-to-zero contrasts (which
-Type III requires — with default treatment contrasts, Type III SS for main
-effects in a model containing an interaction are not what you want).
+5. **Choose a denominator-df method deliberately**, and name it beside the
+   effect sizes: they are conditioned on it. See
+   [Choose a denominator-df method](#choose-a-denominator-df-method).
 
 ### Correspondence with `PROC GLM`
 
@@ -594,17 +499,8 @@ SS_effect/(SS_effect + SS_error) = (df_effect·F·MSE) / (df_effect·F·MSE + df
 ```
 
 Verified numerically on an unbalanced 2×3 factorial with Type III sums of
-squares:
-
-| Effect | NumDF | F | SAS definition | Formula used here | Difference |
-|---|---|---|---|---|---|
-| group | 1 | 0.9276 | 0.01935469684 | 0.01935469684 | 0 |
-| time | 2 | 10.8113 | 0.31509459617 | 0.31509459617 | 5.6e-17 |
-| group×time | 2 | 7.8300 | 0.24992026401 | 0.24992026401 | 2.8e-17 |
-
-Semipartial (plain) eta-squared, `SS_effect/SS_total`, likewise agrees exactly
-— confirming that reconstructing `SS_effect` as `NumDF·FValue·MSE` is exact in
-the fixed-effects case.
+squares, partial and semipartial alike, to machine precision
+([numbers](../VALIDATION.md#correspondence-with-proc-glm-numeric-check)).
 
 **Two things "identical formula" does not mean:**
 
@@ -700,10 +596,8 @@ Observations **Read**" in the PROC MIXED output — the reported values are the
 buggy `partial_eta_2` and the diagnosis is closed. The clustering is itself the
 evidence: `f` is a property of the dataset, so it cannot vary between effects.
 
-Worked example — twenty published values across seven ME/CFS models implied `f`
-between 1313 and 1485, median **1381**, against a printed Number of Observations
-Read of **1384** in every one. The spread is entirely two-significant-figure
-rounding.
+In the ME/CFS audit the implied `f` clustered on the printed Number of
+Observations Read ([worked example](../VALIDATION.md#es_identifysas-the-mecfs-audit)).
 
 ### The secondary test — and why it is not decisive on its own
 
@@ -714,9 +608,9 @@ variance) / N — both properties of the model rather than the effect.
 > **This test cannot separate `eta_2` from the buggy `partial_eta_2`.** When `f`
 > is much larger than `qF` — the normal case, since `f` counts observations —
 > the buggy formula behaves like `qF/(qF + f − q) ≈ qF/f`, which is *also*
-> proportional to `qF`. Both candidates give a near-constant ratio. In the
-> ME/CFS audit it passed at a spread of 1.14 against a tolerance of 1.15, and
-> the wrong conclusion survived several rounds of review because of it.
+> proportional to `qF`. Both candidates give a near-constant ratio, and in the
+> ME/CFS audit that let the wrong conclusion survive several rounds of review
+> ([details](../VALIDATION.md#es_identifysas-the-mecfs-audit)).
 
 Use the ratio test only to rule out a value that fits *neither* candidate. Use
 the implied-`_freq_` test to decide between them.
@@ -724,7 +618,7 @@ the implied-`_freq_` test to decide between them.
 Neither test can detect an `eta_2` computed from the **wrong variable**: feeding
 another outcome's variance into `ss_total` changes only the shared constant, so
 every row stays mutually consistent and both tests pass. Read the source code as
-well — that is how the RMSSD/HR variance swap was found.
+well.
 
 ### Usage
 

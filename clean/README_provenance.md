@@ -112,15 +112,12 @@ back at display size. Any figure as wide as the screen is flagged `display-limit
 the machine rather than the script decided its size and the report will look different
 elsewhere.
 
-This is also why `plugin_set_figure_size` (`figures/`) was changed to fit its
-request to the display, preserving aspect ratio. Previously its fixed 16x10 inch default
-needed 2128x1330 px, did not fit the LaBGAS server's 1718x1360 screen, and was captured at
-1718x1254 - **aspect 1.37 instead of 1.60**, i.e. exactly the `WindowState maximized`
-behaviour it exists to avoid, and silently, since `get(fh,'Position')` still reported
-16x10. It now scales both dimensions by one factor, so the aspect is always honoured, and
+This is also why `plugin_set_figure_size` (`figures/`) fits its request to the display:
+it scales both dimensions by one factor, so the aspect ratio is always honoured, and
 repositions the window fully on screen (a window hanging off the edge is clamped at capture
-however it was sized). On this server 16x10 in becomes 12.7x7.91 in, captured at 1684x1052,
-aspect 1.601. It says so once per session rather than once per figure.
+however it was sized). It says so once per session rather than once per figure. Before
+that change, a request larger than the screen was silently captured at the wrong aspect
+([measured](VALIDATION.md#figure-size-and-screen-size)).
 
 To record provenance outside `publish`, call the snapshot directly:
 
@@ -152,14 +149,9 @@ failure when it finds the markup `publish` uses for a caught error,
 the script was supposed to write exists and is of plausible size — a report can be perfectly
 clean and still correspond to a run that saved nothing.
 
-Two implementation details that are easy to get wrong, and were:
-
-- **Match the markup, not the report text.** Searching for "Error in" or "Unrecognized
-  function" flags scripts that ran perfectly, because those phrases occur in ordinary
-  comments and `publish` renders comments as prose in the report.
-- **MATLAB's `regexp` has no `\b`.** It uses `\<` and `\>` for word boundaries, so a
-  pattern like `\berror\b` matches nothing at all, silently — which made this detector pass
-  every failing report until it was tested against a deliberately failing script.
+Two implementation details that were got wrong once (match the markup, never the report
+text; MATLAB's `regexp` has no `\b`) are recorded for maintainers in the repository's
+[`CLAUDE.md`](../CLAUDE.md).
 
 ## Reconstructing provenance for past runs
 
@@ -263,21 +255,19 @@ Writes `dependencies.tsv`, `dependencies.yml` and `DEPENDENCIES.md` into the
 repository root. All three are **generated — never edit them by hand**. The LaBGAS
 website collects the `.yml` via `scripts/refresh_dependencies.py`.
 
-**Diff the result against the previous version before committing.** Two traps
-seen on 2026-12-03 (v3.1.0) remove correct edges without any error:
+**Diff the result against the previous version before committing.** Two traps remove
+correct edges without any error ([what they cost](VALIDATION.md#dependency-documentation)):
 
-- **A second clone of a dependency.** With `osprey_2_9_0` cloned beside the lab's
-  `osprey`, every Osprey call became a cross-repo tie. Neither clone was on the
-  headless path, so `which()` could not break the tie, and both `mrs` run scripts
-  lost all 8 of their Osprey edges. Exclude the extra clone from the index
+- **A second clone of a dependency** (e.g. `osprey_2_9_0` beside the lab's `osprey`)
+  turns every call into it into a cross-repo tie, which `which()` cannot break when
+  neither clone is on the path. Exclude the extra clone from the index
   (`LaBGAScore_dep_build_index('excluderoots', {'ExploreASL', 'osprey_2_9_0'})`)
   and put the clone the scripts document on the path.
 - **Path order decides a method tie.** `get_wh_image` exists in CanlabCore
-  (`@image_vector`) and canlab_single_trials (`@fmri_data_st`). With
-  canlab_single_trials first on the path, the JuSpace edge disappeared. Moving it
-  to the end of the path restores the v3.0.0 result. Putting CanlabCore first
-  instead also "resolves" the genuinely ambiguous `pipeline`
-  (CanlabCore vs ooFmriDataObjML), which is wrong in the other direction.
+  (`@image_vector`) and canlab_single_trials (`@fmri_data_st`): keep
+  canlab_single_trials at the end of the path. Putting CanlabCore first instead also
+  "resolves" the genuinely ambiguous `pipeline` (CanlabCore vs ooFmriDataObjML), which
+  is wrong in the other direction.
 
 ## What the fields mean
 
@@ -310,36 +300,26 @@ own dependencies from its dependencies' dependencies.
 ### Keeping the record free of repositories nothing uses
 
 Six rules stop the call graph inventing dependencies. Each was added after a real false
-positive, and together they cut the `proj_cfs` second-level record from 1639 rows to 552,
-eliminating BrainSpace, gift, cocoanCORE, MediationToolbox, MKDA, ooFmriDataObjML,
-ExploreASL, JuSpace, osprey and `labgas.github.io` entirely. What survives —
-CanlabCore, CanlabPrivate, CANlab_help_examples, canlab_single_trials, LaBGAScore,
-Neuroimaging_Pattern_Masks, RobustToolbox, CoSMoMVPA — has been traced to real calls:
+positive ([which, and what they removed](VALIDATION.md#keeping-the-record-free-of-repositories-nothing-uses)):
 
-- **A classdef's property declarations are not calls.** mtree reports them as identifiers,
-  so CanlabCore's `@atlas` property `labels` resolved to BrainSpace's `labels.m`.
+- **A classdef's property declarations are not calls**, although mtree reports them as
+  identifiers.
 - **A dot-call may reinforce a repository, never introduce one.** `obj.name` is
-  indistinguishable from a property or struct-field read, and properties are the common
-  case here (`atlas_obj.labels`, `V.dim`, `V.fname`). You cannot call a method on a class
-  you never constructed, and constructing it is a plain call - so if nothing else in the
-  file reaches that repository, the dot-call is a field read.
-- **An ambiguous name may likewise only reinforce.** Several repositories define
-  `spm_defaults` and `get_var`; which one runs is undecidable, so it cannot be evidence
-  for a repository the file does not otherwise touch.
+  indistinguishable from a property or struct-field read (`atlas_obj.labels`, `V.dim`),
+  and a method needs a constructor call, which is a plain call.
+- **An ambiguous name may likewise only reinforce.** Which of several repositories'
+  `spm_defaults` or `get_var` runs is undecidable.
 - **A core-language builtin is never a third-party call.** Everything under
-  `matlabroot/toolbox/matlab` — `isempty`, `find`, `table`, `split`, `error` — is the
-  builtin, full stop. CanlabCore defining `@region/table` does not make every `table()`
-  call a CanlabCore dependency. Names outside that tree (`predict` lives in `stats`,
-  `ttest` in `stats`) are left to the other rules, so `@fmri_data/predict` survives.
-- **Evidence for a repository must be repo-unique.** `spm_defaults` exists in spm12,
-  cocoanCORE *and* CanlabPrivate; treating it as evidence put all three in play, which is
-  how cocoanCORE entered records for scripts that never touch it. Only a name belonging to
-  exactly one repository counts.
-- **Genuine cross-repository ties are broken with `which()`.** MATLAB's path order is what
-  actually decides at run time, so it is asked — but only to pick among candidates the
-  index already found, never as the primary resolver. Several copies of a name *inside*
-  one repository (spm12 ships two `spm_vol.m`) are labelled `ambiguous_within_repo` and
-  are harmless.
+  `matlabroot/toolbox/matlab` (`isempty`, `table`, `error`) is the builtin, whatever
+  CanlabCore overloads. Names outside that tree (`predict` and `ttest` live in `stats`)
+  are left to the other rules, so `@fmri_data/predict` survives.
+- **Evidence for a repository must be repo-unique.** Only a name belonging to exactly
+  one repository counts.
+- **Genuine cross-repository ties are broken with `which()`**, MATLAB's path order being
+  what decides at run time — but only to pick among candidates the index already found,
+  never as the primary resolver.
+  Several copies of a name *inside* one repository (spm12 ships two `spm_vol.m`) are
+  labelled `ambiguous_within_repo` and are harmless.
 
 Only an unshadowed, repo-unique plain call - `load_atlas`, `merge_atlases`, `fmri_data` -
 can introduce a repository. Artifacts whose producing script could not be identified have

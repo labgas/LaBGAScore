@@ -8,7 +8,8 @@ quality metrics, metabolite estimates and tissue fractions into one table.
 Three of the seven scripts are templates that every study copies and adapts (the
 jobfiles and the run script for its scanner); `mrs2bids` usually needs its
 options only. This README says which is which, how the scripts hand off, and
-what has gone wrong before.
+which traps still apply. The 2026-11-30 audit (nine defects, their effect on past
+results, how the fixes were tested) is in [`VALIDATION.md`](VALIDATION.md).
 
 ---
 
@@ -27,6 +28,7 @@ what has gone wrong before.
 - [Privacy: SPAR files hold names and dates of birth](#privacy-spar-files-hold-names-and-dates-of-birth)
 - [Using a repeated acquisition](#using-a-repeated-acquisition)
 - [Known limitations and traps](#known-limitations-and-traps)
+- [`VALIDATION.md`](VALIDATION.md): audit, test runs and static analysis behind this README
 
 ---
 
@@ -280,11 +282,10 @@ new study's MRS data.
 
 When a voxel was acquired twice and the other acquisition should be used, switch
 that session in `BIDS` and rerun the voxel into a **new results folder**, so the
-old results stay for comparison. Tested end to end on 2026-11-30 on a scratch copy
-of `proj_moodbugs_wp2` (2 subjects × 2 sessions; `BIDS` and `derivatives` as
-DataLad datasets with the study's `.gitattributes`), switching sub-RIF009 ses-01
-LINS from series 4 to 6. Run nothing else in the project meanwhile, and run each
-`git`/`datalad` command from inside the subdataset shown.
+old results stay for comparison. The example below is the end-to-end test run
+([details](VALIDATION.md#using-a-repeated-acquisition)). Run nothing else in the
+project meanwhile, and run each `git`/`datalad` command from inside the subdataset
+shown.
 
 1. **Replace the session's files in `BIDS`.** `.SDAT` and `.SPAR` files are under
    100 KB, so they are in git, not the annex.
@@ -315,8 +316,7 @@ LINS from series 4 to 6. Run nothing else in the project meanwhile, and run each
    ```
 4. **Run the voxel** with the study's run script. It reprocesses every dataset of
    that voxel but reuses the segmentation (5 min against 18 for the 4 test
-   datasets). In the test only the switched session changed; the other three
-   matched the old results within 2·10⁻⁵. If a run fails, delete what it left
+   datasets). If a run fails, delete what it left
    before retrying: unzipped `*.nii` in `FilesSPM`, an unzipped `*_T1w.nii` in
    `BIDS/.../anat`, the new `<suffix>` folder and its `stat` file.
 5. **Compare** the session's row in the old and new spreadsheets: the `QC.*`
@@ -324,9 +324,8 @@ LINS from series 4 to 6. Run nothing else in the project meanwhile, and run each
    interest. If the original acquisition is better after all, `git revert` the
    `BIDS` commit from step 1 and delete the new results.
 6. **Restore what Osprey rewrote, then save only the new results.** Osprey
-   re-gzips the `FilesSPM` maps and the `BIDS` T1w: same images (verified for
-   all 16 maps and 4 T1w), new bytes, so saving them would store all of them a
-   second time for nothing.
+   re-gzips the `FilesSPM` maps and the `BIDS` T1w: same images, new bytes, so
+   saving them would store all of them a second time for nothing.
    ```
    cd derivatives
    git checkout -- FilesSPM
@@ -349,86 +348,27 @@ Established by reading the code and, where stated, by running it.
 
 ### Fixed on 2026-11-30
 
-An audit found nine defects. They are listed because study copies made before
-that date still carry them.
+An audit fixed nine defects in the templates, the worst being subject labels that
+could land on another subject's results. **Study copies made before that date still
+carry them: take fresh copies from the repo.** No study needs a rerun because of
+these fixes. The defects, their effect on past results and how the fixes were tested
+are in [`VALIDATION.md`](VALIDATION.md#fixed-on-2026-11-30).
 
-| # | script(s) | defect |
-|---|---|---|
-| 1 | run scripts | **Subject labels could land on another subject's results.** The run script built the stat file's subject list itself, with its own inclusion rule (an `mrs` folder whose first file looks like the right vendor, a non-empty `anat` folder), the same list for every voxel; the jobfile decided independently, per voxel, from the actual files. The run script then joined Osprey's tables side by side by position. When the two rules disagreed — a voxel missing for one subject, a differently named T1w — the join errored or, with equal row counts, silently shifted labels. Now the stat file is written from the files Osprey loaded, and the join checks row counts and subjects. **Checked on every existing result: `proj_cfs` pACC GE (n = 32), GE_Prob (32) and Philips (109), `proj_moodbugs_wp2` LINS and RINS (126 each, subjects and sessions) were all aligned.** |
-| 2 | run scripts + jobfiles | `results_suffix` had to be set identically in two files, with nothing checking it, and was detected with `try`/`catch` around a commented-out line, so a value left over in the workspace was silently reused. Set in the jobfile only, the run script exported an older unsuffixed analysis. Now it is always defined (`''` by default), tested with `isempty`, and the run script checks the jobfile's output folder and stat file |
-| 3 | all three kinds | voxel loops used `size(voxelnames,1)`, so a row cell `{'A','B'}` silently processed only the first voxel. Now `voxelnames(:)` and `numel` |
-| 4 | `mrs2bids` | voxels were assigned in **alphabetical** file order, which equals acquisition order only while series numbers have one digit: series `10_2` sorts before `4_2`, swapping voxel names. Now numeric series order |
-| 5 | `mrs2bids` | it called `LaBGAScore_prep_s0_define_directories` directly (not the study's copy), and `s0` errors unless `derivatives/fmriprep` already lists every subject — so it could only run after fMRIPrep, and its "create missing BIDS subject folder" branch could never run |
-| 6 | `mrs2bids` | the Philips file-count check allowed 4 files per voxel where there are 2 and caught only too many; too few gave an index error, and a third series (a repeated voxel) was silently ignored. The GE multisession check used `size(plist,2)`, always 1, so it never fired. Now an exact count per vendor, a skip with a description, and `series2use` |
-| 7 | Philips jobfiles | a missing `_ref` file stopped the whole job at `dir_ref(end)`, after the metabolite file had already been added to the list |
-| 8 | multisession jobfiles | the test for an unzipped T1w built `anat/<sub>/<ses>_T1w.nii` (a `filesep` where `_` belongs), so that branch never ran and `.nii.gz` was always used. Harmless in effect |
-| 9 | `mrs2bids` + jobfiles | `mrs2bids` kept the source extension's case, while the jobfiles look for `.SDAT` exactly; a lower-case export would have been silently skipped. Now `mrs2bids` writes upper case |
+One defect (#6) did decide which data were used. In four sessions one voxel was
+acquired twice and the old `mrs2bids` used the **first** acquisition, ignoring the
+repeat:
 
-In passing: the run scripts now reject an unknown `quant_method` up front, the
-"secondlevel missing" error names the right folder, and the session label is
-`sprintf('ses-%02d')`, identical to the old `'ses-0%d'` below ten sessions.
+| study | session | voxel | series used | series ignored |
+|---|---|---|---|---|
+| `proj_moodbugs_wp2` | sub-RIF009 ses-01 | LINS | 4 | 6 |
+| `proj_moodbugs_wp2` | sub-RIF014 ses-01 | RINS | 7 | 8 |
+| `proj_moodbugs_wp2` | sub-RIF030 ses-02 | LINS | 4 | 6 |
+| `proj_cfs` | sub-0081 | pACC | 4 | 5 |
 
-**What the fixes did to past results.** The audit checked whether these defects
-had affected `proj_cfs` and `proj_moodbugs_wp2`:
-
-- #1: no — all five result sets aligned row for row (above).
-- #4: no — all series numbers were single digits.
-- #2, #3, #5, #7, #8, #9: no effect on any existing result.
-- #6: in four sessions one voxel was acquired twice and the old script used the
-  **first** acquisition, ignoring the repeat:
-
-  | study | session | voxel | series used | series ignored |
-  |---|---|---|---|---|
-  | `proj_moodbugs_wp2` | sub-RIF009 ses-01 | LINS | 4 | 6 |
-  | `proj_moodbugs_wp2` | sub-RIF014 ses-01 | RINS | 7 | 8 |
-  | `proj_moodbugs_wp2` | sub-RIF030 ses-02 | LINS | 4 | 6 |
-  | `proj_cfs` | sub-0081 | pACC | 4 | 5 |
-
-  The hemisphere labels are right (checked against `lr_off_center`), and in
-  sub-0081 both acquisitions are complete and at the same position. Whether the
-  first or the repeat should have been used is a quality decision for each study;
-  if a repeat is preferred, follow [Using a repeated
-  acquisition](#using-a-repeated-acquisition).
-
-No study needs a rerun because of these fixes: study copies in `code/mrs` were
-not changed, and the test below reproduces their numbers.
-
-### How the fixes were tested
-
-On 2026-11-30, on scratch copies of real data (study copies regenerated from the
-fixed templates, `sourcedata`/`BIDS`/`derivatives` reduced to a few subjects):
-
-- **`mrs2bids`**: `proj_cfs` (2 GE + 2 Philips subjects) reproduced 10/10 BIDS
-  files byte for byte; `proj_moodbugs_wp2` (2 subjects × 2 sessions) reproduced
-  32/32 with `series2use` set for sub-RIF009 ses-01, and skipped that session
-  with its series and offsets listed without it. A synthetic session with series
-  4 and 10 and lower-case extensions got the right voxel order and upper-case
-  names.
-- **Negative controls** (each behaved as intended): a row-vector `voxelnames`; a
-  GE session with one P-file for two voxels; an incomplete Philips acquisition;
-  mixed vendors; a wrong `series2use` against existing BIDS files (8 "differs,
-  NOT overwritten" warnings, counted in the summary); a dangling annex symlink as
-  the target; `results_suffix` set in the jobfile only; a jobfile `rootdir`
-  pointing at another project; a missing `_ref` (that subject skipped, the three
-  file lists still equal in length).
-- **Full Osprey runs** (load to overview, headless) against the existing results:
-
-  | run | datasets | compared with | result |
-  |---|---|---|---|
-  | `proj_cfs` GE | 2 | `derivatives/osprey/pACC/GE` tsvs | identical, all per-subject tables, tissue fractions and QM |
-  | `proj_cfs` Philips | 2 | `OspreyTestResults_pACC_Philips.xlsx` | identical, all 39 columns |
-  | `proj_moodbugs_wp2` LINS, RINS | 4 each | `OspreyTestResults_<voxel>_Philips.xlsx` | metabolites identical; `QC.relResA` within 0.011 % |
-
-  Two expected differences: `*GroupNormed*` tables normalise to the group's mean
-  tissue fractions, so they change with the subjects included; `QC.relResA` (fit
-  residual relative to noise) varies at the fifth significant digit between runs.
-  Subject and session labels were right in every test spreadsheet.
-
-**Test inputs must be copies.** These runs first linked the T1w files to the
-studies' annex objects. Osprey gzips the T1w back in place, wrote through the
-link, and changed six annex objects in `proj_cfs` and `proj_moodbugs_wp2`. Only the
-compression bytes changed, not the images; the objects were restored from GIN on
-2026-12-01. Build a test project with `cp -L`, never with links into a study.
+The hemisphere labels are right (checked against `lr_off_center`), and in sub-0081
+both acquisitions are complete and at the same position. Whether the first or the
+repeat should have been used is a quality decision for each study; if a repeat is
+preferred, follow [Using a repeated acquisition](#using-a-repeated-acquisition).
 
 ### Remaining
 
@@ -438,7 +378,7 @@ compression bytes changed, not the images; the objects were restored from GIN on
   required: on a locked (read-only) annex file that gzip fails. The re-gzipped
   file decompresses to the identical image but has different bytes. Do not
   `datalad save` `BIDS` while a run is going, and afterwards restore rather than
-  save the T1w (step 6 below).
+  save the T1w (step 6 of [Using a repeated acquisition](#using-a-repeated-acquisition)).
 - **Segmentation is cached in `derivatives/FilesSPM`**, keyed by T1w file name
   only. `OspreySeg` reuses it when `<T1w>_seg8.mat` is there instead of
   segmenting again, so after replacing a subject's T1w, delete that subject's
@@ -447,7 +387,8 @@ compression bytes changed, not the images; the objects were restored from GIN on
   `OspreySeg` gunzips the maps and gzips them back over the originals; once
   `derivatives` is saved they are read-only annex files, and the run stops with
   *"Could not open file ...transformation_field.nii.gz for writing"*. Verified
-  on 2026-11-30. `git annex unlock FilesSPM` first (step 3 below).
+  on 2026-11-30. `git annex unlock FilesSPM` first (step 3 of
+  [Using a repeated acquisition](#using-a-repeated-acquisition)).
 - **Re-running into an existing folder.** When the output folder already holds
   an Osprey container of the same name, `OspreyJob` asks interactively whether to
   overwrite it, which a headless run cannot answer. Use a new `results_suffix`.
@@ -455,15 +396,4 @@ compression bytes changed, not the images; the objects were restored from GIN on
   session straddling that would be ordered wrongly. The printed mapping shows it.
 - **Philips file names must end in `_<series>_<subseries>_raw_act`** for
   `mrs2bids` to order more than one acquisition; otherwise it stops and says so.
-- **The two run scripts are identical except for their defaults**, and the four
-  jobfiles share most of their code. A fix has to go into each copy.
 - **No Siemens template**, and only unedited PRESS has been used in LaBGAS.
-
-### Static analysis
-
-`clean/LaBGAScore_check_all_scripts.m` (MATLAB's `checkcode`) reports no syntax
-errors in `mrs/` before or after these fixes, only preallocation hints in the
-jobfiles' file-list loops. It caught none of the nine defects: they are
-cross-script disagreements and wrong assumptions about the data, found by reading
-the scripts side by side and checking them against `proj_cfs` and
-`proj_moodbugs_wp2`.
