@@ -50,6 +50,14 @@ cross-classification script is closer to the stock TDT template.
 
 ### `LaBGAScore_decoding_SVM_between_subjects.m`
 
+**Legacy since 2026-12-22.** Kept to reproduce earlier analyses (DISCOVERIE, CFS), not
+developed further. New between-person decoding uses `prep_3d_run_SVM_betweenperson_contrasts`
+/ `c2b_SVM_betweenperson_contrasts` in the LaBGAS fork of
+[CANlab_help_examples](https://github.com/labgas/CANlab_help_examples/tree/master/Second_level_analysis_template_scripts),
+which adds repeated stratified folds, class weighting, in-fold nuisance residualisation,
+a weight-map bootstrap and a ridge searchlight that can be permutation-tested; its README
+holds the benchmark against this script (proj_eBPT_Yoni).
+
 Group-level SVM decoding of subject class (e.g. patients vs controls) with
 permutation-based TFCE inference. The largest script in the repo at ~2000 lines,
 and the one with the most developed header — read that header before this

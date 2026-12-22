@@ -140,7 +140,7 @@ history, so the overwrite stays reversible.
 | `LaBGAScore_clean_sourcedata.m` | cleans the `sourcedata` subdataset, branching on whether DICOMs are gitignored or annexed |
 | `LaBGAScore_move_repos_matlabpath.m` | moves one repo below another on the MATLAB path and calls `savepath` — for when path order decides which of two same-named functions wins |
 | `LaBGAScore_set_parallel_profile.m` | sets the lab-standard parallel settings for your own MATLAB account (profile `NumWorkers` 24, `PreferredNumWorkers` 12). Run once per user, and again after a MATLAB upgrade, in the desktop or with `matlab -nodisplay -r`: settings changed under `-batch` are not saved |
-| `LaBGAScore_smart_parallel_pool_setup.m` | sizes a `parpool` to the smaller of 75% of the profile's `NumWorkers` and 75% of the physical cores not used by other sessions' pool workers (any user; counted with `ps`); reuses a pool of the right size. The one **script** here; called from the second-level scripts before bootstrapping or permutation |
+| `LaBGAScore_smart_parallel_pool_setup.m` | sizes a `parpool` to the smaller of the profile's `NumWorkers` and 75% of the physical cores not in use outside this session (the larger of other sessions' pool workers, counted with `ps`, and the CPU busy over 1 s, sampled from `/proc`); reuses a pool of the right size. The one **script** here; called from the second-level scripts before bootstrapping or permutation |
 
 ### GitHub authentication, and rotating the PAT
 

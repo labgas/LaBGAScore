@@ -12,8 +12,9 @@ function LaBGAScore_set_parallel_profile(nworkers, npreferred)
 %
 % - NumWorkers of your default local cluster profile = nworkers (default
 %   24). This is the most workers one pool can have in one MATLAB session.
-%   LaBGAScore_smart_parallel_pool_setup.m then uses 75% of it (18), fewer
-%   when other people's pools are already running on the server.
+%   LaBGAScore_smart_parallel_pool_setup.m uses all of it (24) on an idle
+%   server, fewer when other pools or other busy processes occupy cores
+%   (v3.0, 2026-12-21; it used 75% of it, 18, before).
 % - Pool preference PreferredNumWorkers = npreferred (default 12): the size
 %   of a pool MATLAB starts by itself when a parfor runs without one.
 %

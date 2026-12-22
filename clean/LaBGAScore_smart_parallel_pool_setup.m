@@ -8,21 +8,29 @@
 %
 % The pool size is the smaller of two caps:
 %
-% 1. Profile cap: 75% of the parallel profile's NumWorkers, at most
-%    NumWorkers - 1 (profile 24 -> 18 workers).
-% 2. Server cap: 75% of the physical cores not already used by OTHER parallel
-%    pool workers on this machine, from any user or Matlab session. Workers
-%    are found with ps as "MATLAB -parallelserver ... distcomp_evaluate_filetask"
-%    processes; this session's own workers are excluded. (32 physical cores:
-%    nothing else running -> 24; another pool of 18 running -> 10.)
+% 1. Profile cap: the parallel profile's NumWorkers, the per-user ceiling
+%    (24 by LaBGAScore_set_parallel_profile, i.e. 75% of the physical cores).
+% 2. Server cap: 75% of the physical cores not in use by anything outside
+%    this Matlab session. "In use" is the larger of
+%    a. the OTHER parallel pool workers on this machine, from any user or
+%       Matlab session, busy or idle (ps: "MATLAB -parallelserver ...
+%       distcomp_evaluate_filetask"), and
+%    b. the CPU actually busy outside this session, sampled over 1 s from
+%       /proc (all users and programs: fMRIPrep, FSL, other Matlab clients),
+%       minus this session's own client and workers.
+%    (32 physical cores: idle -> 24; another pool of 18 -> 10; fMRIPrep
+%    using 12 cores -> 15.)
 %
 % Always at least 1 worker. An existing pool of exactly the right size is
 % reused; otherwise it is deleted and a new one started.
 %
 % Leaves nWorkers and maxWorkers in the workspace (callers read nWorkers).
 %
-% Limitation: the server cap counts pool workers only. Other heavy processes
-% (a multithreaded Matlab client, FSL, fMRIPrep) are not counted.
+% Limitations: the CPU sample is a 1-s snapshot, so a job that starts later
+% is not seen; and a. and b. are combined by max, not sum, because busy pool
+% workers appear in both (an idle pool plus an unrelated busy job is
+% under-counted). Linux only for b.: elsewhere, or if /proc cannot be read,
+% the cap falls back to a. with a warning.
 %
 % -------------------------------------------------------------------------
 %
@@ -32,11 +40,19 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_smart_parallel_pool_setup.m         v2.0
+% LaBGAScore_smart_parallel_pool_setup.m         v3.0
 %
-% last modified: 2026/12/15
+% last modified: 2026/12/21
 %
 % -------------------------------------------------------------------------
+%
+% v3.0 (2026/12/21)
+% - No second 75% on the profile: the profile (24) already is 75% of the
+%   physical cores, so 0.75 x 24 = 18 used 56% of an idle server. The pool is
+%   now min(profile, server cap): 24 when the server is idle.
+% - The server cap also counts CPU in use by any process outside this
+%   session (sampled from /proc), not only other pool workers, so heavy
+%   non-Matlab jobs now reduce the pool too.
 %
 % v2.0 (2026/12/15)
 % - Profile cap is 75% of the profile NumWorkers. It was 75% of the profile
@@ -61,8 +77,8 @@ pc = parcluster;
 maxWorkers = pc.NumWorkers;
 pool = gcp('nocreate');
 
-% 1. Profile cap
-spps_profile_cap = min(floor(0.75 * maxWorkers), maxWorkers - 1);
+% 1. Profile cap: the profile itself (see v3.0)
+spps_profile_cap = maxWorkers;
 
 % 2. Server cap
 spps_ncores = feature('numcores'); % physical cores
@@ -77,7 +93,29 @@ if spps_status == 0
 else
     warning('LaBGAScore_smart_parallel_pool_setup: ps failed; other sessions'' workers not counted');
 end
-spps_server_cap = floor(0.75 * (spps_ncores - spps_nother));
+
+% b. CPU busy outside this session over 1 s: /proc/stat busy jiffies minus
+% those of this client and its children (its pool workers), in CPUs
+spps_busy = NaN;
+spps_cmd = sprintf(['own="%d $(pgrep -d '' '' -P %d)"; ' ...
+    'j () { s=0; for p in $own; do [ -r /proc/$p/stat ] && s=$((s + $(awk ''{printf "%%.0f", $14+$15}'' /proc/$p/stat))); done; echo $s; }; ' ...
+    'b () { awk ''/^cpu /{printf "%%.0f", $2+$3+$4+$7+$8+$9}'' /proc/stat; }; ' ...
+    'b1=$(b); o1=$(j); sleep 1; b2=$(b); o2=$(j); echo $(( (b2-b1) - (o2-o1) )) $(getconf CLK_TCK)'], ...
+    feature('getpid'), feature('getpid'));
+if isunix && ~ismac
+    [spps_status, spps_out] = system(spps_cmd);
+    spps_val = sscanf(spps_out, '%f');
+    if spps_status == 0 && numel(spps_val) == 2 && spps_val(2) > 0
+        spps_busy = max(0, spps_val(1) / spps_val(2));
+    end
+end
+if isnan(spps_busy)
+    warning('LaBGAScore_smart_parallel_pool_setup: CPU load not sampled; counting other pool workers only');
+    spps_other = spps_nother;
+else
+    spps_other = max(spps_nother, round(spps_busy));
+end
+spps_server_cap = floor(0.75 * max(0, spps_ncores - spps_other));
 
 nWorkers = max(1, min(spps_profile_cap, spps_server_cap));
 
@@ -89,7 +127,7 @@ if isempty(pool) || pool.NumWorkers ~= nWorkers
     pool = parpool(pc, nWorkers);
 end
 
-fprintf('Using %d workers (profile %d -> cap %d; %d physical cores, %d workers of other sessions -> cap %d)\n', ...
-    nWorkers, maxWorkers, spps_profile_cap, spps_ncores, spps_nother, spps_server_cap);
+fprintf('Using %d workers (profile cap %d; %d physical cores, other sessions: %d pool workers, %.1f CPUs busy -> server cap %d)\n', ...
+    nWorkers, spps_profile_cap, spps_ncores, spps_nother, spps_busy, spps_server_cap);
 
 clear spps_*

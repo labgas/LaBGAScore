@@ -1,6 +1,19 @@
 %% LaBGAScore_decoding_SVM_between_subjects.m
 %
 %
+% *LEGACY (2026-12-22)*
+%
+% Kept to reproduce earlier analyses (proj_discoverie, proj_cfs); not developed
+% further. New between-person decoding uses prep_3d_run_SVM_betweenperson_contrasts
+% and c2b_SVM_betweenperson_contrasts in the LaBGAS fork of CANlab_help_examples
+% (Second_level_analysis_template_scripts): stratified repeated folds, class
+% weighting, C tuned on AUC when needed, nuisance residualisation inside each
+% fold (this script residualises on all subjects before CV), a bootstrap of the
+% weight map, and a ridge searchlight whose 5000 permutations take minutes
+% rather than weeks. Benchmark on proj_eBPT_Yoni (HC vs CLBP): the fork README,
+% section "Between-person SVM".
+%
+%
 % *USAGE*
 %
 % BETWEEN-SUBJECT SVM DECODING WITH PERMUTATION-BASED TFCE INFERENCE
@@ -524,7 +537,7 @@ switch analysis_mode
         % skipped voxel from a genuinely uninformative one. Every un-run centre
         % would enter the FDR correction and the TFCE null as real chance-level
         % data, deflating both. The failure is silent and the map looks fine.
-        searchlight_subset = [];   % e.g. 8 = every 8th centre, benchmark only
+        searchlight_subset = [];   % index list, e.g. (1:50:n_centres)' = every 50th centre; benchmark only
     case 'roi'
         roi_list = {
                    which('aINS_L.nii')
@@ -827,10 +840,10 @@ switch lower(analysis_mode)
            cfg.searchlight.subset = searchlight_subset;
            benchmark_only = true;
            warning('LaBGAScore:decoding:benchmarkSubset', ...
-               ['searchlight_subset = %d: TIMING BENCHMARK ONLY. Centres are ' ...
+               ['searchlight_subset = %d centres: TIMING BENCHMARK ONLY. Centres are ' ...
                 'decimated and un-run centres return 0 (chance), not NaN, so no ' ...
                 'valid p-map, FDR or TFCE can be produced. Inference will be skipped.'], ...
-                searchlight_subset);
+                numel(searchlight_subset));   % an index list, not a scalar
        else
            benchmark_only = false;
        end
@@ -946,6 +959,41 @@ else
         cfg.files.name{i} = fn;
     end
 end
+
+% Masks onto the feature grid. TDT needs mask(s) and images on one grid, and
+% a GM mask is often on another one (2 mm, while the data are e.g. 2.7 mm). The
+% reference image is loaded with the prep_2 brain mask (maskname_brain, from
+% a2), as DATA_OBJ is: loaded with fmri_data's default brain mask instead, it
+% kept 186 GM voxels that are 0 in every subject (proj_eBPT_Yoni, 2026-12-21),
+% and TDT decoded them as searchlight centres. Each mask is resampled onto that
+% reference, re-binarized at >= 0.5 (as plugin_resample_mask_to_data in the
+% second-level templates), written to tdt_resultsdir and handed to TDT.
+if ~exist('maskname_brain','var') || isempty(maskname_brain)
+    maskname_brain = which('brain_mask_fmriprep20_template_1000.nii');
+    fprintf('\nmaskname_brain not set (a2): using %s\n', maskname_brain);
+end
+ref_feat = fmri_data(cfg.files.name{1}, maskname_brain, 'noverbose');
+mask_in = cellstr(cfg.files.mask);
+mask_out = cell(size(mask_in));
+for mk = 1:numel(mask_in)
+    m_obj = fmri_mask_image(mask_in{mk}, 'noverbose');
+    n_before = sum(m_obj.dat(:) > 0);
+    m_obj = resample_space(m_obj, ref_feat);
+    m_obj.dat = double(m_obj.dat >= 0.5);
+    [~, m_name] = fileparts(mask_in{mk});
+    m_obj.fullpath = fullfile(tdt_resultsdir, [m_name '_on_data_grid.nii']);
+    write(m_obj, 'overwrite');
+    mask_out{mk} = m_obj.fullpath;
+    fprintf('mask %s: %d voxels -> %d on the feature grid, within %s\n', m_name, n_before, sum(m_obj.dat > 0), maskname_brain);
+end
+if iscell(cfg.files.mask)
+    cfg.files.mask = mask_out;
+else
+    cfg.files.mask = mask_out{1};
+    mask_file = mask_out{1};                            % read again for the output maps
+    mask_obj = fmri_mask_image(mask_file, 'noverbose');
+end
+clear ref_feat mask_in mask_out mk m_obj n_before m_name
 
 cfg.files.chunk = table_combined.chunks;
 
@@ -1533,8 +1581,10 @@ if benchmark_only
     % value of searchlight_subset, which is a list of indices rather than a
     % divisor. numel(real_vec) is the number of centres this run decoded.
     n_perms_target  = 200;
-    n_centres_run   = numel(real_vec);
-    n_centres_total = sum(logical(mask_obj.dat(:)));
+    % TDT returns one output per mask voxel, with 0 for centres it skipped,
+    % so numel(real_vec) is the TOTAL; the run decoded numel(searchlight_subset).
+    n_centres_run   = numel(searchlight_subset);
+    n_centres_total = numel(real_vec);
     centre_factor   = n_centres_total / max(n_centres_run,1);
     per_perm_full   = (t_perm/n_perms) * centre_factor;
     fprintf('  PROJECTED for the full searchlight:\n');
@@ -1561,8 +1611,8 @@ fprintf('\nCombined null distribution saved.\n');
 % centre in the mask was actually decoded; with a decimated searchlight the
 % un-run centres are zeros indistinguishable from chance-level results.
 if benchmark_only
-    fprintf(['\n=== BENCHMARK RUN (searchlight_subset = %d): STOPPING BEFORE ' ...
-             'INFERENCE ===\n'], searchlight_subset);
+    fprintf(['\n=== BENCHMARK RUN (searchlight_subset = %d centres): STOPPING BEFORE ' ...
+             'INFERENCE ===\n'], numel(searchlight_subset));
     fprintf('  timings above are valid; the maps are NOT. Clear searchlight_subset for a real run.\n');
     return
 end
