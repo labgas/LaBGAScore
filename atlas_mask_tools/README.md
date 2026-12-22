@@ -25,6 +25,7 @@ verified is in [`VALIDATION.md`](VALIDATION.md).
   - [Gray-matter masks](#gray-matter-masks)
   - [Brain masks](#brain-masks)
   - [Brain templates](#brain-templates)
+- [Insula regions of Quabs et al. (2026)](#insula-regions-of-quabs-et-al-2026)
 - [Choosing a mask](#choosing-a-mask)
 - [Dependencies](#dependencies)
 - [Notes](#notes)
@@ -42,6 +43,9 @@ LaBGAScore_atlas_rois_from_atlas.m           a SET of ROIs from atlas parcels
 gray_matter_masks/                           8 GM masks + the source probseg
 brain_masks/                                 3 whole-brain masks
 brain_templates/                             1 MNI152 template for display
+insula_quabs2026/                            the four functional insula regions of Quabs et al.
+                                             (Nature 2026): downloaded, not stored; atlas objects,
+                                             viewer, overlap tool; see its README
 ```
 
 Both scripts are **worked examples rather than generic templates**, and both say
@@ -249,6 +253,17 @@ is what `pet/scripts/LaBGAScore_pet_a2_set_default_options.m` sets as
 `mni152_MRIcroGL.nii` — an MNI152 T1 at 0.4 mm³ (207×256×215), continuous, range
 0–91.5. A **display underlay**, not a mask: it is not binary and not on any
 analysis grid.
+
+## Insula regions of Quabs et al. (2026)
+
+[`insula_quabs2026/`](insula_quabs2026/README.md) turns the four functional insula regions of
+Quabs et al., Nature 2026 (I dorsal–posterior, II ventral–posterior, III mid-anterior, IV
+anterior–polar) into CANlab atlas objects at 1 and 2 mm and an interactive browser viewer, and
+`LaBGAScore_insula_quabs2026_overlap.m` reports how any image, ROI set, atlas or region object
+maps onto them. The masks are downloaded at a fixed commit and hash-checked rather than stored
+here, because their repository has no license. Its README also tables how canlab2024's insula
+parcels map onto the four regions at each label level: **no canlab2024 parcel or group stands
+in for a Quabs region** (best Dice 0.30–0.52).
 
 ## Choosing a mask
 

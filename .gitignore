@@ -9,3 +9,8 @@
 # Machine-local dependency index cache built by clean/LaBGAScore_dep_build_index.m.
 # Large, host-specific, and regenerated on demand - never committed.
 clean/.dep_index_*.mat
+
+# Downloaded Quabs et al. (2026) insula masks and the files built from them
+# (atlas_mask_tools/insula_quabs2026): the source repository has no license, so they are
+# fetched by LaBGAScore_atlas_insula_quabs2026.m and never committed.
+atlas_mask_tools/insula_quabs2026/downloaded/

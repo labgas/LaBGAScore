@@ -59,3 +59,41 @@ not say it:
   minimum interior T1w value is 1799), so 1800 is plainly the intended threshold and the
   residual is rounding.
 - All three are strictly nested: `_1800` ⊂ `_1000` ⊂ `_0`.
+
+## insula_quabs2026
+
+Checks behind [`insula_quabs2026/README.md`](insula_quabs2026/README.md), 2026-12-22, on the
+files of `github.com/lbcn-stanford/Nature2026` at commit `6072003`. The build script repeats
+the hash, grid, value and volume checks on every run and stops if one fails.
+
+- **Hashes.** SHA-256 of the eight `region_*.nii.gz` and of `mni_icbm152_t1_tal_nlin_asym_09c.nii`
+  are pinned in `LaBGAScore_atlas_insula_quabs2026.m`.
+- **Grid.** All eight masks and the template are on exactly the grid of
+  `brain_masks/brain_mask_fmriprep20_template_0.nii` (193×229×193, 1 mm, origin −96, −132, −78).
+  The masks carry only a qform (sform code 0), which SPM reads.
+- **Values.** Each mask holds 0 and its region number; no voxel is in two masks; left masks
+  have no voxel at x > 0 and right masks none at x < 0.
+- **Volumes and centroids** (1 mm³ voxels; centroid in MNI mm):
+
+| region | left mm³ | left centroid | right mm³ | right centroid | 2 mm voxels L / R | Dice 2 mm vs 1 mm L / R |
+|---|---:|---|---:|---|---|---|
+| I | 2,953 | −37.7, −12.9, 8.9 | 2,838 | 37.6, −11.2, 9.1 | 389 / 372 | 0.875 / 0.865 |
+| II | 2,987 | −39.9, −7.1, −6.6 | 3,162 | 39.6, −4.8, −6.3 | 392 / 408 | 0.868 / 0.876 |
+| III | 3,618 | −37.5, 9.1, 0.9 | 3,557 | 37.1, 11.5, 0.7 | 464 / 472 | 0.886 / 0.890 |
+| IV | 3,326 | −31.7, 19.4, −7.2 | 3,221 | 31.6, 22.2, −7.5 | 423 / 419 | 0.886 / 0.881 |
+
+- **`region_1`…`4` are the paper's I…IV.** The repository's `functional_mapping.xlsx` (684
+  contacts, 3 outside the insula) assigns contacts in Ig1–3, Id2 and Id4 to region 1, Id3, Id5,
+  Ia1 and Ia3 to region 2, Id6 and Id9 to region 3 and Id7, Id8 and Id10 to region 4, as the
+  paper defines I–IV, except that the paper names Ia2 where the table has Ia3 (15 contacts). By
+  its anterior/posterior column, region 1 is 172 posterior / 43 anterior contacts, region 2
+  all posterior (194), regions 3 and 4 all anterior (179, 93).
+- **2 mm labels.** A 2 mm voxel takes the region holding ≥ 4 of its eight 1 mm voxels; the
+  2 mm grid matches `gray_matter_masks/gm_mask_canlab2023_coarse_fmriprep20_0_20.nii`
+  (97×115×97, origin −96.5, −132.5, −78.5). The 2 mm parcels are 1.7–6.2% larger.
+- **Overlap function.** The 1 mm atlas against itself gives Dice 1 for all eight parcels. One
+  ROI (`aINS_L.nii` of DISCOVERIE's MIST set) passed as a path, as an `fmri_data` object and as a
+  `region` object gives identical rows (5,352 mm³, 19.6% outside, 34.5% in III, 41.9% in IV).
+- **Viewer.** Built pages load in headless Firefox up to NiiVue's WebGL2 context, which the
+  server's headless Firefox does not provide; rendering itself was not checked on the server.
+
