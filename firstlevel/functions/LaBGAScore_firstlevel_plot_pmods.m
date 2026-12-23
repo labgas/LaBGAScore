@@ -23,8 +23,10 @@ function f = LaBGAScore_firstlevel_plot_pmods(ons_durs, conditions, info, tr, ns
 % Replaces the plotting code that s2 and s2a carried for each pmod_type.
 %
 % -------------------------------------------------------------------------
-% Lukas Van Oudenhove, 2026/12/23                                      v1.0
+% Lukas Van Oudenhove, 2026/12/23                                      v1.1
 % -------------------------------------------------------------------------
+% v1.1 2026/12/23: no y-axis label on the top panel: the regressor names
+%   as tick labels pushed it off the figure (eBPT model_3 pilot)
 
 K = numel(info.entered);
 keep = cellfun(@(x) ~isempty(x), ons_durs(1:K)) & cellfun(@(e) size(e,1) > 0, info.entered);
@@ -79,7 +81,6 @@ ax1 = gca;
 ax1.TickLabelInterpreter = 'none';
 ax1.YTick = 1:numel(rownames);
 ax1.YTickLabel = rownames;
-ax1.YLabel.String = 'regressor';
 ax1.XLabel.String = ['#volume (TR = ',num2str(tr),' sec)'];
 ax1.XLim = [0 (nscans + 2)];
 ax1.Title.String = 'Predicted activity (solid: unmodulated, dashed: modulated)';
