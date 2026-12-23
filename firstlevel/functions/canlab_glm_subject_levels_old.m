@@ -105,7 +105,13 @@ STARTINGDIR = pwd;
 
 % set defaults
 diarydirname = 'canlab_glm_logs';
-diaryfilename = ['subject_levels_' regexprep(regexprep(STARTTIME,' ','_'), ':','') '_' num2str(randi(1000000)) '.log'];
+% LaBGAScore 2026/12/23: the MATLAB process id makes the name unique per session.
+% randi alone was not: every fresh MATLAB session starts from the same seed, so the
+% n-th call drew the same number in every session, and two sessions fitting their n-th
+% subject in the same second shared this log name, hence the working directory wd
+% (made from it below) and its env_0001.mat, so both fitted the same subject (found in
+% parallel first-level chunks, eBPT model_3a; details in firstlevel/VALIDATION.md)
+diaryfilename = ['subject_levels_' regexprep(regexprep(STARTTIME,' ','_'), ':','') '_' num2str(feature('getpid')) '_' num2str(randi(1000000)) '.log'];
 
 OPTS.parallel_dream = '';
 OPTS.parallel_local = false;

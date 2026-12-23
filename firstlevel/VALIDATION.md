@@ -15,6 +15,7 @@ design. How to run the scripts is in the READMEs, not here.
   - [Known limitations: figure sizing](#known-limitations-figure-sizing)
   - [Known limitations: defects fixed on 2026-09-02](#known-limitations-defects-fixed-on-2026-09-02)
   - [Parametric modulators](#parametric-modulators)
+  - [Parallel sessions: shared working directory](#parallel-sessions-shared-working-directory)
 - [Motion regressor audit](#motion-regressor-audit)
   - [What was found](#what-was-found)
   - [How much it matters, in principle](#how-much-it-matters-in-principle)
@@ -128,8 +129,36 @@ through the real `canlab_glm_subject_levels_old` → SPM path, 25 checks:
 - `pmod_summary.tsv` keeps one row per subject, run, condition and modulator when a subject
   is re-run.
 
-Not yet run on real data: the first study fit with these scripts (eBPT model_3) is the
-end-to-end check.
+End to end on real data: eBPT model_3a (2026-12-23), one inflation condition with
+z-scored VAS as modulator, 193 subjects. Regressor names, contrast weights, z-scoring and
+orthogonalisation were checked in the fitted SPM.mat files. A modulator without variance
+makes SPM's contrast manager reject the subject's whole contrast batch, so no con images
+are written at all; the eBPT model_3 s2 copies therefore skip such subjects and log them.
+
+### Parallel sessions: shared working directory
+
+**What was wrong.** `canlab_glm_subject_levels_old` names its log, and the working
+directory `wd` that holds the subject's `env_0001.mat`, after the start time (to the second)
+plus `randi(1000000)`. Every fresh MATLAB session starts from the same random seed, so the
+n-th call draws the same number in every session. Two sessions that start fitting their
+n-th subject in the same second therefore share `wd`. The later `save` of `env_0001.mat`
+wins, and both sessions fit that subject: the other subject is never fitted. The second
+session to reach model specification then finds an `SPM.mat` and SPM asks whether to
+overwrite it. Without a display nobody can answer, and that session hangs.
+
+**Who is affected.** Only first levels run as several MATLAB sessions into one model
+directory at once. Single-session runs, the normal set-up, cannot collide. eBPT model_2
+(six sessions, 2026-12-22): no duplicate log names in any chunk log, so it is clean. eBPT
+model_3a (eight sessions, 2026-12-23): one collision (sub-1277 not fitted, sub-9004 fitted
+by the other session, whose own session then hung); both subjects were refitted.
+
+**What changed.** The name now also carries the MATLAB process id
+(`feature('getpid')`), which differs between sessions running at the same time.
+
+**How to check an earlier parallel run.** Look for the same `Writing to logfile:` line in
+two sessions' output, or for the same `subject_levels_*` name twice in
+`<modeldir>/canlab_glm_logs`. A subject directory without `SPM.mat` after a run, or a
+session still running long after the others, are the symptoms.
 
 ## Motion regressor audit
 
