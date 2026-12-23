@@ -126,7 +126,7 @@ datalad save -m "add chp-seg 1.0.2 container to pipeline"
 | `--pwd /app` | the tool uses relative paths (`./serialize_process`, `run_segmentation.py`, `module_ai/`), so the working directory must be `/app`. |
 | `-B "$PWD/{{inputs[0]}}:/data/in"` | mounts the folder you pass to `containers-run -i` at the fixed input location `/data/in`. |
 | `-B "$PWD/{{outputs[0]}}:/data/out"` | mounts the folder you pass to `containers-run -o` at the fixed output location `/data/out`. |
-| `-B "$PWD/BIDS/.git:/.git"` | makes git-annex symlinks resolvable inside the container (see [3b](#3b-why-bind-bids-git-to-git)). |
+| `-B "$PWD/BIDS/.git:/.git"` | makes git-annex symlinks resolvable inside the container (see [3b](#3b-why-bind-bidsgit-to-git)). |
 | `-B /data/singularity/:/data/singularity/` | standard LaBGAS bind of the shared singularity folder. |
 | `{img}` | replaced by datalad with the path to the `.sif` image. |
 | `/usr/bin/python3 ./serialize_process` | the interpreter from the script's `#!` line plus the entrypoint. Calling it via the interpreter works around the missing execute permission. |

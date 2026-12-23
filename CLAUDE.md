@@ -36,18 +36,24 @@ Topic-organized top level, not a conventional toolbox layout: `prep/`, `firstlev
 | `LaBGAScore_firstlevel_s2_fit_model.m` (`firstlevel/`) | upstream of `prep_3f_create_st_object.m` | Fits first-level models; produces single-trial con images |
 | `LaBGAScore_atlas_binary_mask_from_atlas.m` (`atlas_mask_tools/`) | `atlasname_glm`/`atlasname_svm` options | Generates custom atlas/mask objects |
 | `LaBGAScore_atlas_rois_from_atlas.m` (`atlas_mask_tools/`) | `roi_names`/`roi_modelname`/`roi_set_name` options | Generates per-ROI atlas objects |
-| `LaBGAScore_smart_parallel_pool_setup.m` (`clean/`) | `c2a_second_level_regression.m`, `prep_3a_run_second_level_regression_and_save.m`, `prep_3c_run_SVMs_on_contrasts_masked.m` | Sets up the parallel pool before bootstrapping/permutation |
+| `LaBGAScore_smart_parallel_pool_setup.m` (`clean/`) | `c2a_second_level_regression.m`, `c2f_run_MVPA_regression_st.m`, `c2i_dice_conjunction.m`, `prep_3a_run_second_level_regression_and_save.m`, `prep_3c_run_SVMs_on_contrasts_masked.m`, `prep_3d_run_SVM_betweenperson_contrasts.m` | Sets up the parallel pool before bootstrapping/permutation |
 | `group_tfce_from_subject_maps.m` (`secondlevel/functions/`) | `prep_3a_run_second_level_regression_and_save.m` | Group TFCE from subject-level maps |
 | `thresholded_fmri_data_from_statistic_image.m` (`secondlevel/functions/`) | `prep_3a_run_second_level_regression_and_save.m`, `c2_SVM_contrasts_masked.m` | Thresholded `fmri_data` object from a `statistic_image` |
 | `tfce_fwe_from_null.m` (`secondlevel/functions/`) | `c2a_second_level_regression.m` | Max-statistic FWE p-values from a saved TFCE permutation null |
 | `LaBGAScore_region_table.m` (`secondlevel/functions/`) | `c2a_second_level_regression.m` | `@region/table` vendored without the large-value clipping. Upstream ends `get_signed_max` with `maxZ = norminv(1 - 1E-12)` (= **7.0345**) and clips every value above it, not only the infinities its own comment describes. As of c2a v8.5 **all five** table branches use this copy; before that only the two TFCE branches did, and FDR / uncorrected / Bayesian peaks above 7.0345 were silently flattened. **Also relabels the Bayes column (2026-09-25).** `@statistic_image/estimateBayesFactor` ends with `BF.dat = 2*log(bf10)` and sets `.type='BF'`, so the column was headed `maxBF` while holding **2·ln(BF10)** - a printed 15.05 is a Bayes factor of 1854, not 15. The column is now `max_2lnBF` with `maxBF10 = exp(max_2lnBF/2)` beside it. Note how the two defects compounded: clipping at 7.0345 on a 2·ln scale caps the reported evidence at BF10 ≈ 34, so an unclipped peak of 39591 printed as 7.03 |
 | `LaBGAScore_region_table_safe.m` (`secondlevel/functions/`) | `c2a_second_level_regression.m` | Three-output wrapper so an undisplayable contrast does not abort the report |
+| `LaBGAScore_bf_regression.m` (`secondlevel/functions/`) | `prep_3a_run_second_level_regression_and_save.m` | JZS Bayes factor maps per regressor, with its effective n (`doBayes`) |
+| `LaBGAScore_dice_conjunction.m` (`secondlevel/functions/`) | `c2i_dice_conjunction.m` | Signed Dice and conjunction of two t-maps over thresholds |
+| `LaBGAScore_pdm_report.m` (`secondlevel/functions/`) | `c2h_run_mediation_betweenperson.m` | Montage and region tables for a PDM mediation result |
+| `tfce_volume.m` (`secondlevel/functions/`) | `svm_contrasts_searchlight.m`, `svm_betweenperson_searchlight.m` | TFCE of a searchlight map |
+| `LaBGAScore_Storey_FDR.m` (`stats_tools/functions/`) | `prep_3a_...`, `d_signature_responses_generic.m`, `h_signature_responses_group_diff.m`, `plugin_signature_family_correct.m` | FDR/FWER corrections for ROI and signature families |
+| `LaBGAScore_dummy_code.m` (`stats_tools/functions/`) | `prep_3a_run_second_level_regression_and_save.m` | k-1 indicator columns for an unordered factor (e.g. site) |
+| `plugin_set_figure_size.m` (`figures/`) | 17 of the fork's files | Sizes figures in inches for capture into a `publish()` report |
 
 The first two rows above are call-graph verified; the two `atlas_mask_tools` entries are
 reached through option strings (`atlasname_glm`, `roi_names`) rather than direct calls, so
-they do not appear in `dependencies.tsv`. The last three rows were found by the dependency
-tooling and were previously undocumented. `DEPENDENCIES.md` in each repo is the generated,
-authoritative version of this table.
+they do not appear in `dependencies.tsv`. Every other row is taken from the fork's
+`DEPENDENCIES.md` (2026-12-23), the generated, authoritative version of this table.
 
 LaBGAScore = study setup + first-level + atlas/mask generation; CANlab_help_examples (LaBGAS fork) = second-level templates built on top. See that repo's own `README.md`/`CLAUDE.md` under `Second_level_analysis_template_scripts/` for its internals.
 
@@ -147,9 +153,9 @@ detail in `clean/README_provenance.md`; the essentials:
 - **`DEPENDENCIES.md`, `dependencies.tsv` and `dependencies.yml` are generated** by
   `clean/LaBGAScore_dep_report.m`. Never hand-edit them. The LaBGAS website collects the
   `.yml` via `scripts/refresh_dependencies.py`. In this repo they sit at the root and cover
-  all ~130 files; in `CANlab_help_examples` they sit in
-  `Second_level_analysis_template_scripts/` and cover exactly the 20 scripts listed in that
-  folder's README, not the ~113 scripts present.
+  all 183 `.m` files; in `CANlab_help_examples` they sit in
+  `Second_level_analysis_template_scripts/` and cover the 46 files listed in that folder's
+  README (23 scripts plus the helpers and plugins they call), not the ~113 scripts present.
 - **`LaBGAScore_check_display`** reports whether the current X2go session can produce a
   full-size report figure, and what to change if not. It applies to the **interactive**
   route only: there, `publish()` captures figures from the screen, so session size and DPI
