@@ -14,6 +14,7 @@ design. How to run the scripts is in the READMEs, not here.
   - [Provenance: `maxHeight`/`maxWidth`](#provenance-maxheightmaxwidth)
   - [Known limitations: figure sizing](#known-limitations-figure-sizing)
   - [Known limitations: defects fixed on 2026-09-02](#known-limitations-defects-fixed-on-2026-09-02)
+  - [Parametric modulators](#parametric-modulators)
 - [Motion regressor audit](#motion-regressor-audit)
   - [What was found](#what-was-found)
   - [How much it matters, in principle](#how-much-it-matters-in-principle)
@@ -61,6 +62,74 @@ relatively too large. Montage titles used to carry an explicit 18 pt; scaling th
 Two defects affected whether a model ran at all: designs with parametric modulators
 errored in the single-session path, and under `LaBGAS_options.subjs2analyze` the `s2a`
 subject loop either fit nothing or errored.
+
+### Parametric modulators
+
+Behind [Parametric modulators](README.md#parametric-modulators). Audited 2026-12-23, ahead
+of the first study to rely on modulators heavily (eBPT model_3, ratings on inflation
+trials). The code path was traced from `s2`/`s2a` through `canlab_glm_subject_levels_old` and
+`canlab_spm_fmri_model_job` into SPM12 r7771's `spm_get_ons`.
+
+**What was wrong until 2026-12-23**
+
+- **`pmod_ortho_off` changed nothing in the fit.** It wrote an `orth` field into the
+  condition `.mat` files, which the CANlab loader does not read. The switch CANlab does read,
+  `DSGN.orth_off`, was never set, and the per-condition demeaned values the option promised
+  went only into the design plot. Setting `DSGN.orth_off` by hand would have been worse:
+  with `orth = 0`, `spm_get_ons` does not centre, so SPM would have received the raw values.
+- **`pmod_type = 'parametric_singleregressor'` changed nothing in the fit.** SPM always
+  models the unmodulated regressor next to the modulated one; the option only switched the
+  design plot.
+- **No guards.** A NaN modulator value went to SPM, where `spm_orth` turns the whole
+  condition, its unmodulated regressor included, into NaN. A modulator without variance in a
+  condition became an all-zero regressor without a message. A missing events column gave an
+  unrelated "unrecognized table variable" error.
+- **Three diverging copies** of the block (`s2`, and both branches of `s2a`). The multisession
+  branch labelled its `'parametric_singleregressor'` plot with `DSGN.pmods{run}` instead of
+  `DSGN.pmods{run_idx_DSGN}`, and `s2` and `s2a` matched conditions differently for the
+  plotted means.
+- **One modulator per condition only**, because `pmod_name` took one column.
+- **`LaBGAScore_firstlevel_refit_motion_comparison` hard-coded `orth = 1`** when rebuilding a
+  fitted model, which would have refit an `orth_off` model differently and attributed the
+  difference to motion.
+
+**Who is affected.** Nobody, as far as fitted models go. On 2026-12-23 one lab model used
+modulators (erythritol 4a `model_1_conds_pmods`), with the defaults: one modulator per
+condition, orthogonalisation on, `parametric_standard`. That model is fitted correctly,
+because SPM's default orthogonalisation of a single modulator is exactly per-condition
+centring. No study set `pmod_ortho_off = true`, `'parametric_singleregressor'` or
+`DSGN.orth_off`.
+
+**What changed.** The block moved into `functions/LaBGAScore_firstlevel_pmods.m` (v1.0), used
+by all three paths. `pmod_ortho_off` now centres and sets `DSGN.orth_off`;
+`'parametric_singleregressor'` errors; `pmod_name` takes several columns; `pmod_scaling` is
+new; the guards above error or warn; and `pmod_summary.tsv` records each modulator's spread.
+`functions/LaBGAScore_firstlevel_match_conditions.m` now errors when a trial type matches two
+conditions within a run, which both onsets and modulators would have counted twice. A scan of
+all 33 lab first-level models (every `DSGN.conditions` line against every trial type in the
+study's events files) found no such case, so no existing model trips it.
+
+**Verified on 2026-12-23**, headless, on fake images (4 × 4 × 4 voxels, 300 volumes)
+through the real `canlab_glm_subject_levels_old` → SPM path, 25 checks:
+
+- raw values reach SPM unchanged, and are centred by SPM's orthogonalisation;
+- one modulator, orthogonalisation on with raw values versus off with the helper's centred
+  values: identical design matrices (max |ΔX| = 3.6e-15), and `SPM.Sess.U.orth` is 1 and 0
+  respectively, so `DSGN.orth_off` reaches SPM;
+- regressor names `<condition> x<name>^1*bf(1)`; a contrast `'.*xrating\^1'` weights only the
+  modulated regressors, and is estimated;
+- two modulators on one condition enter in the given order, serially orthogonal and centred;
+- `zscore_cond` and `zscore_run` give mean 0 and SD 1 within condition and across conditions;
+- each guard raises its own error identifier; NaN in an unmodulated condition is accepted;
+  a modulator without variance warns and gives an all-zero regressor; a modulator name
+  containing a condition name (`vas_rating`, `rating`) warns;
+- a condition named `A_B` still collects trial types `A` and `B`; an empty trial type
+  matches nothing;
+- `pmod_summary.tsv` keeps one row per subject, run, condition and modulator when a subject
+  is re-run.
+
+Not yet run on real data: the first study fit with these scripts (eBPT model_3) is the
+end-to-end check.
 
 ## Motion regressor audit
 

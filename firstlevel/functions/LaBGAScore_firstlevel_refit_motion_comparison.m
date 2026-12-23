@@ -169,9 +169,9 @@ function OUT = LaBGAScore_firstlevel_refit_motion_comparison(modeldir, varargin)
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_firstlevel_refit_motion_comparison.m         v1.5
+% LaBGAScore_firstlevel_refit_motion_comparison.m         v1.6
 %
-% last modified: 2026/09/03
+% last modified: 2026/12/23
 
 
 %% PARSE OPTIONS
@@ -575,7 +575,14 @@ function local_specify_estimate(S, vd, regfiles)
             matlabbatch{1}.spm.stats.fmri_spec.sess(i).cond(j).onset    = U.ons;
             matlabbatch{1}.spm.stats.fmri_spec.sess(i).cond(j).duration = U.dur;
             matlabbatch{1}.spm.stats.fmri_spec.sess(i).cond(j).tmod     = 0;
-            matlabbatch{1}.spm.stats.fmri_spec.sess(i).cond(j).orth     = 1;
+            % take orth from the fitted model: hard-coding 1 would refit a model
+            % that was estimated with DSGN.orth_off (LaBGAS pmod_ortho_off) with
+            % orthogonalised modulators, and attribute the difference to motion
+            if isfield(U, 'orth') && ~isempty(U.orth)
+                matlabbatch{1}.spm.stats.fmri_spec.sess(i).cond(j).orth = double(logical(U.orth));
+            else
+                matlabbatch{1}.spm.stats.fmri_spec.sess(i).cond(j).orth = 1;
+            end
             pm = struct('name', {}, 'param', {}, 'poly', {});
             if isfield(U, 'P') && ~isempty(U.P) && ~strcmp(U.P(1).name, 'none')
                 for q = 1:numel(U.P)

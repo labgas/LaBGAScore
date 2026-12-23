@@ -93,37 +93,60 @@
 %
 % MANDATORY ONLY IF YOUR DESIGN INCLUDES PARAMETRIC MODULATORS
 %
+%   how modulators enter the model: functions/LaBGAScore_firstlevel_pmods.m
+%   (help text) and the Parametric modulators section of firstlevel/README.md
+%
 % 1. pmod_polynom
 %
 %   default = 1
-%   can be changed to 2 or 3 for quadratic or cubic terms
-%   be careful re orthogonalization issues in this case (see also below)
-%   
+%   can be changed to 2 or 3 for quadratic or cubic terms; SPM orthogonalises
+%   each power on the lower ones; cannot be combined with pmod_ortho_off
+%
 % 2. pmod_name
 %
-%   variable name of the parametric modulator in events.tsv files
+%   name of the events.tsv column holding the modulator, e.g. 'rating'; a
+%   cell array of column names gives several modulators per condition, e.g.
+%   {'level','rating'}, entered in that order (see pmod_ortho_off)
+%   NOTE: a NaN (or n/a) value on a trial of a modulated condition is an
+%   error: SPM would turn that whole condition into NaN
 %
 % 3. pmod_ortho_off
 %
-%   default = false
-%   should be changed to true if you have more than one pmod per condition,
-%   which will cause the script to demean your pmods per condition, to
-%   avoid the serial orthogonalization in spm
+%   default = false: SPM centres each modulator per condition and, with
+%   several modulators, orthogonalises them serially: each on the ones
+%   before it, so the LAST keeps only its unique variance (its beta is the
+%   partial effect) while the first absorbs the shared variance (its beta is
+%   the total effect). Order the modulators accordingly
+%   true: no orthogonalisation; LaBGAScore_firstlevel_pmods centres every
+%   modulator per condition and s2 sets DSGN.orth_off, so each beta is a
+%   partial effect. Applies to all conditions, and to time modulation
+%   NOTE: before 2026-12-23 this option only changed the design plot
 %   for more info: 
-%   https://www.youtube.com/watch?v=iqwZmGOKqfM
-%   CANlabReposGuide_Hackpad.pdf (see below)
-%   https://www.bobspunt.com/resources/teaching/single-subject-analysis/parametric-modulation/#:~:text=In%20SPM%2C%20parametric%20modulators%20are,serial%20orthogonalisationto%20orthogonalise%20the%20parameters.
+%   https://www.bobspunt.com/resources/teaching/single-subject-analysis/parametric-modulation/
 %   https://imaging.mrc-cbu.cam.ac.uk/imaging/ParametricModulations
 %   https://www.researchgate.net/post/How_to_define_parametric_modulators_for_multiple_conditions_in_SPM
 %
 % 4. pmod_type
-%   default = 'parametric_standard', alternative is 'parametric_singleregressor'
-%   'standard' is for designs where each condition (of interest) has an
-%   unmodulated and (orthogonalized/demeaned) modulated regressor
-%   'singleregressor' is for designs where you only have modulated
-%   regressors, which is less common, and beware of orthogonalization
-%   issues
-%   help(onsets2fmridesign) for more info about these options
+%
+%   'parametric_standard' (default and only option): each modulated
+%   condition has an unmodulated regressor plus one modulated regressor per
+%   modulator (and polynomial order), which is the only model SPM fits
+%   'parametric_singleregressor' errors: it used to change only the design
+%   plot, never the fitted model
+%
+% 5. pmod_scaling
+%
+%   'raw' (default): modulator in its own units, beta = response per unit
+%   'zscore_cond': z-scored within each condition, beta = response per SD of
+%   the modulator within that condition
+%   'zscore_run': z-scored across all trials of the modulated conditions of
+%   a run, a common unit for comparing slopes between conditions
+%   z-scoring equalises the precision of the modulator betas across
+%   subjects; with 'raw', subjects whose ratings barely vary get very large,
+%   noisy betas that dominate a group test
+%   NOTE: a modulator without variance in a condition gives an all-zero
+%   regressor (warning); <DSGN.modeldir>/pmod_summary.tsv lists n, mean, SD
+%   per subject, run, condition and modulator, to base exclusions on
 %
 %
 % PLOTTING, AND THRESHOLDING & MASKING OPTIONS FOR DISPLAY PURPOSES
@@ -209,9 +232,9 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_firstlevel_s1a_options_dsgn_multisess_multitask.m         v1.3
+% LaBGAScore_firstlevel_s1a_options_dsgn_multisess_multitask.m         v1.4
 %
-% last modified: 2026/09/02
+% last modified: 2026/12/23
 %
 %
 %% CREATE LABGAS_OPTIONS STRUCTURE
@@ -246,6 +269,7 @@ LaBGAS_options.pmods.pmod_polynom = 1;
 LaBGAS_options.pmods.pmod_name = 'wanting';
 LaBGAS_options.pmods.pmod_ortho_off = false;
 LaBGAS_options.pmods.pmod_type = 'parametric_standard';
+LaBGAS_options.pmods.pmod_scaling = 'raw'; % 'raw', 'zscore_cond' or 'zscore_run'
 
 if strcmpi(LaBGAS_options.mandatory.spike_def,'CANlab')==1 && ~isfield(LaBGAS_options.spikes,'dvars_threshold')
     error('spike_def option %s requires specification of LaBGAS_options.spikes.dvars_threshold, please specify before proceeding',LaBGAS_options.mandatory.spike_def)
@@ -340,12 +364,24 @@ githubrootdir = '/data/master_github_repos';
     
     % OPTIONAL FIELDS
     
-    % cell array (one cell per session) of cell arrays (one cell per condition) of cell arrays (one cell per modulator) of MAT-file names; set to {{}} if you don't want parametric modulators
+    % DSGN.pmods: cell array (one cell per session, i.e. run in our case) of cell
+    % arrays (one cell per condition, matched by POSITION to the first conditions
+    % in DSGN.conditions) of modulator names: a char for one modulator, a cell
+    % array of names for several (one per column in LaBGAS_options.pmods.pmod_name,
+    % same order). Not MAT-file names, as in CANlab's own documentation: LaBGAS
+    % writes the modulators into the condition .mat files. SPM names the modulated
+    % regressor '<condition> x<name>^1*bf(1)' and the unmodulated one
+    % '<condition> *bf(1)': pick names that do not occur in any condition name, and
+    % anchor contrast patterns on the space, e.g. '.*sucrose\s\*' vs '.*sucrose\sx'
+    % (a bare '.*sucrose.*' matches both). Leave DSGN.pmods out if you have none
+%   e.g. one modulator for the three cue conditions of each run:
 %   c=0;
-%   c=c+1;DSGN.conditions{c}={};
-%   c=c+1;DSGN.conditions{c}={};
-%   c=c+1;DSGN.conditions{c}={};
-%   c=c+1;DSGN.conditions{c}={};
+%   c=c+1;DSGN.pmods{c}={'wanting_C0','wanting_C2','wanting_C10'};
+%   c=c+1;DSGN.pmods{c}={'wanting_C0','wanting_C2','wanting_C10'};
+%   c=c+1;DSGN.pmods{c}={'wanting_C0','wanting_C2','wanting_C10'};
+%   c=c+1;DSGN.pmods{c}={'wanting_C0','wanting_C2','wanting_C10'};
+%   or two modulators per condition, with pmod_name = {'level','rating'}:
+%   c=c+1;DSGN.pmods{c}={{'level','rating'}};
 %   DSGN.convolution.type; default hrf, which means canonical hrf - other options: fir, spline (the latter is not yet implemented @LaBGAS, help needed from Tor/Martin/Bogdan)
 %   DSGN.convolution.time; default 0, which means no time derivative
 %   DSGN.convolution.dispersion: default 0, which means no dispersion derivative

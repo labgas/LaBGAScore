@@ -73,12 +73,15 @@ than guessed:
 | `plugin_set_figure_size` | figures | — | 0 | 0 |
 | `save_all_open_figures_smart` | figures | — | 0 | 0 |
 | `LaBGAScore_firstlevel_find_events` | firstlevel | — | 0 | 0 |
+| `LaBGAScore_firstlevel_match_conditions` | firstlevel | — | 0 | 0 |
+| `LaBGAScore_firstlevel_plot_pmods` | firstlevel | CanlabCore | 2 | 0 |
+| `LaBGAScore_firstlevel_pmods` | firstlevel | spm12 | 1 | 0 |
 | `LaBGAScore_firstlevel_refit_motion_comparison` | firstlevel | spm12 | 8 | 1 |
 | `LaBGAScore_firstlevel_s1_options_dsgn_struct` | firstlevel | — | 0 | 0 |
 | `LaBGAScore_firstlevel_s1a_options_dsgn_multisess_multitask` | firstlevel | — | 0 | 0 |
 | `LaBGAScore_firstlevel_s1b_fit_phMRI_model` | firstlevel | spm12 | 5 | 4 |
-| `LaBGAScore_firstlevel_s2_fit_model` | firstlevel | CanlabCore, CanlabPrivate, spm12 | 13 | 42 |
-| `LaBGAScore_firstlevel_s2a_fit_model_multisess_multitask` | firstlevel | CanlabCore, CanlabPrivate, spm12 | 13 | 42 |
+| `LaBGAScore_firstlevel_s2_fit_model` | firstlevel | CanlabCore, CanlabPrivate, spm12 | 11 | 41 |
+| `LaBGAScore_firstlevel_s2a_fit_model_multisess_multitask` | firstlevel | CanlabCore, CanlabPrivate, spm12 | 11 | 41 |
 | `LaBGAScore_firstlevel_s2b_phMRI_covar_contrasts` | firstlevel | spm12 | 3 | 5 |
 | `LaBGAScore_firstlevel_s3_diagnose_model` | firstlevel | CanlabCore | 11 | 11 |
 | `LaBGAScore_firstlevel_s3b_phMRI_signature_responses` | firstlevel | CanlabCore | 3 | 1 |
@@ -216,8 +219,8 @@ than guessed:
 
 | Repository | Call edges | Distinct functions |
 |---|---:|---:|
-| CanlabCore | 773 | 78 |
-| spm12 | 231 | 35 |
+| CanlabCore | 771 | 77 |
+| spm12 | 232 | 36 |
 | ooFmriDataObjML | 18 | 11 |
 | osprey | 16 | 8 |
 | CoSMoMVPA | 15 | 15 |
@@ -658,6 +661,29 @@ No external dependencies.
 
 No external dependencies.
 
+### `LaBGAScore_firstlevel_match_conditions`
+
+`firstlevel/functions/LaBGAScore_firstlevel_match_conditions.m`
+
+No external dependencies.
+
+### `LaBGAScore_firstlevel_plot_pmods`
+
+`firstlevel/functions/LaBGAScore_firstlevel_plot_pmods.m`
+
+**CanlabCore**
+
+- `onsets2fmridesign`
+- `plot_matrix_cols`
+
+### `LaBGAScore_firstlevel_pmods`
+
+`firstlevel/functions/LaBGAScore_firstlevel_pmods.m`
+
+**spm12**
+
+- `spm_orth`
+
 ### `LaBGAScore_firstlevel_refit_motion_comparison`
 
 `firstlevel/functions/LaBGAScore_firstlevel_refit_motion_comparison.m`
@@ -705,9 +731,7 @@ No external dependencies.
 
 - `display` *(@inplace)* — `dotcall`, 11 candidates
 - `onsets2fmridesign`
-- `param` *(@param)* — `dotcall`
 - `plotDesign`
-- `plot_matrix_cols`
 - `read_hdr`
 - `scn_session_spike_id`
 
@@ -733,9 +757,7 @@ No external dependencies.
 
 - `display` *(@inplace)* — `dotcall`, 11 candidates
 - `onsets2fmridesign`
-- `param` *(@param)* — `dotcall`
 - `plotDesign`
-- `plot_matrix_cols`
 - `read_hdr`
 - `scn_session_spike_id`
 

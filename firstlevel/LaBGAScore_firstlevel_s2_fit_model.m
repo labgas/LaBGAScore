@@ -65,8 +65,8 @@
 % This script is generic, i.e. it should not need any study-specific
 % modifcations in principle, except for changing the names of generic
 % scripts into study-specific ones on
-% - line 130-
-% - line 998-
+% - line 135
+% - line 902-904
 %   NOTE: LaBGAScore first level scripts have been tested on Ubuntu 20.04.3
 %           and Windows 10 (thanks to Anne Willems), NOT (yet) on Mac OS X
 %
@@ -119,9 +119,9 @@
 %
 % -------------------------------------------------------------------------
 %
-% LaBGAScore_firstlevel_s2_fit_model.m         v2.2
+% LaBGAScore_firstlevel_s2_fit_model.m         v2.3
 %
-% last modified: 2026/09/02
+% last modified: 2026/12/23
 %
 %
 %% MAKE SURE DEPENDENCIES ARE ON MATLAB PATH, AND PREVIOUS SCRIPT IS RUN
@@ -244,6 +244,27 @@ firstsubjdirs = cell(size(firstsubjs,1),1);
     for firstsub = 1:size(firstsubjs,1)
         firstsubjdirs{firstsub,1} = fullfile(firstlist(firstsub).folder,firstlist(firstsub).name);
     end
+
+
+%% PARAMETRIC MODULATOR OPTIONS
+
+% LaBGAS_options.pmods.pmod_ortho_off only reaches SPM through DSGN.orth_off,
+% the field canlab_glm_subject_levels_old reads (it sets cond.orth = 0 for
+% every condition, time modulators included). Until 2026-12-23 neither script
+% set it, so the option changed nothing but the design plot. The two are kept
+% in step here: with orthogonalisation off SPM does not centre modulators, and
+% LaBGAScore_firstlevel_pmods then centres them per condition itself.
+if isfield(DSGN,'pmods') && ~isempty(DSGN.pmods)
+    if ~isfield(LaBGAS_options,'pmods')
+        error('\nDSGN.pmods is set but LaBGAS_options.pmods is not, please define it in the s1 script before proceeding')
+    end
+    if isfield(LaBGAS_options.pmods,'pmod_ortho_off') && LaBGAS_options.pmods.pmod_ortho_off
+        DSGN.orth_off = true;
+    elseif isfield(DSGN,'orth_off') && logical(DSGN.orth_off)
+        LaBGAS_options.pmods.pmod_ortho_off = true;
+        warning('\nDSGN.orth_off = true: SPM will not orthogonalise or centre the parametric modulators, so they are centred per condition by LaBGAScore_firstlevel_pmods (LaBGAS_options.pmods.pmod_ortho_off set to true)')
+    end
+end
 
 
 %% LOOP OVER SUBJECTS
@@ -633,6 +654,11 @@ for sub=1:size(derivsubjs,1)
                 error('\ninvalid LaBGAS_options.mandatory.omit_spike_trials option %s set in <study_name>_firstlevel_<mx>_s1_options_dsgn_struct.m',LaBGAS_options.mandatory.omit_spike_trials)
             end
 
+        % every trial must fall in at most one condition: a condition collects each
+        % trial type its name contains, so a trial type that is a substring of two
+        % condition names would otherwise be modelled twice without any message
+        LaBGAScore_firstlevel_match_conditions(O.trial_type, DSGN.conditions{run}, [derivsubjs{sub} ' ' subjrundirnames{run}]);
+
         % initialize structures for conditions
             for cond = 1:size(DSGN.conditions{1},2)
                 cond_struct{cond} = struct('name',{DSGN.conditions{run}(cond)}, ...
@@ -756,252 +782,34 @@ for sub=1:size(derivsubjs,1)
    
         
         %% PARAMETRIC MODULATORS IF SPECIFIED
-        
-        % prep work for parametric modulators
-        if isfield(DSGN,'pmods')
-            O.Properties.VariableNames(categorical(O.Properties.VariableNames) == LaBGAS_options.pmods.pmod_name) = {'pmod'};
-            
-            mean_pmod_run = mean(O.pmod,'omitnan'); % this demeans pmods per run rather than condition (as spm does), which may be useful in some cases, see https://www.researchgate.net/post/How_to_define_parametric_modulators_for_multiple_conditions_in_SPM
-                for trial = 1:height(O)
-                    if ~isnan(O.pmod(trial))
-                        O.pmod_demean_run(trial) = O.pmod(trial) - mean_pmod_run;
-                    else
-                        O.pmod_demean_run(trial) = O.pmod(trial);
-                    end
-                end
-                
-                clear trial
-                
-                for cond = 1:size(DSGN.pmods{run},2)
-                    mean_pmod_cond{cond} = mean(O.pmod(O.trial_type == DSGN.conditions{run}{cond})); % this demeans pmods per condition, as spm does
-                        for trial = 1:height(O)
-                            if ~isnan(O.pmod(trial))
-                                if O.trial_type(trial) == DSGN.conditions{run}{cond}
-                                    O.pmod_demean_cond(trial) = O.pmod(trial) - mean_pmod_cond{cond};
-                                else
-                                    continue
-                                end
-                            else
-                                O.pmod_demean_cond(trial) = O.pmod(trial);
-                            end
-                        end
-                        clear trial
-                end
-                
-                clear cond
-        
-        % add pmods to structures for conditions of interest
-                for pmod = 1:size(DSGN.pmods{run},2)
-                    cond_struct{pmod}.pmod = struct('name',{DSGN.pmods{run}(pmod)}, ...
-                        'param',{{[]}}, ...
-                        'poly',{{LaBGAS_options.pmods.pmod_polynom}});
-                    pmod_demean_run_struct{pmod}.pmod = struct('name',{strcat(DSGN.pmods{run}(pmod),'_demeaned_run')}, ...
-                        'param',{{[]}}, ...
-                        'poly',{{LaBGAS_options.pmods.pmod_polynom}}); % structure for demeaned pmods per run
-                    pmod_demean_cond_struct{pmod}.pmod = struct('name',{strcat(DSGN.pmods{run}(pmod),'_demeaned_cond')}, ...
-                        'param',{{[]}}, ...
-                        'poly',{{LaBGAS_options.pmods.pmod_polynom}}); % structure for demeaned pmods per condition
-                        if LaBGAS_options.pmods.pmod_ortho_off
-                            cond_struct{pmod}.orth = {[0]};
-                        end
-                end
 
-                clear pmod
+        % LaBGAScore_firstlevel_pmods (firstlevel/functions) builds the modulators as they
+        % will enter SPM: it errors on NaN values, a missing events column, and
+        % options SPM cannot honour, warns on modulators without variance, and keeps
+        % one row per condition x modulator in <DSGN.modeldir>/pmod_summary.tsv for
+        % second-level exclusions. DSGN.pmods{run}{k} belongs to DSGN.conditions{run}{k}.
+        % Until 2026-12-23 this was inline code, in three diverging copies, whose
+        % pmod_ortho_off and pmod_type options only changed the design plot - see
+        % firstlevel/VALIDATION.md
+        if isfield(DSGN,'pmods') && numel(DSGN.pmods) >= run && ~isempty(DSGN.pmods{run})
 
-                for trial = 1:size(O.trial_type,1)
-                    pmod = 1;
-                    while pmod < size(DSGN.pmods{run},2) + 1
-                        if contains(DSGN.conditions{run}{pmod},char(O.trial_type(trial))) % changed from original script to allow different condition names in different runs, to be tested
-                               cond_struct{pmod}.pmod.param{1} = [cond_struct{pmod}.pmod.param{1},O.pmod(trial)];
-                               pmod_demean_run_struct{pmod}.pmod.param{1} = [pmod_demean_run_struct{pmod}.pmod.param{1},O.pmod_demean_run(trial)];
-                               pmod_demean_cond_struct{pmod}.pmod.param{1} = [pmod_demean_cond_struct{pmod}.pmod.param{1},O.pmod_demean_cond(trial)];
-                               if LaBGAS_options.pmods.pmod_ortho_off
-                                   cond_struct{pmod}.orth = {[0]};
-                               end
-                        end
-                    pmod = pmod + 1;
-                    end
-                    continue
-                end
+            [pmod_k, pmod_info] = LaBGAScore_firstlevel_pmods(O, DSGN.conditions{run}, DSGN.pmods{run}, LaBGAS_options.pmods, ...
+                'subject', derivsubjs{sub}, 'run', subjrundirnames{run}, ...
+                'summaryfile', fullfile(DSGN.modeldir,'pmod_summary.tsv'));
 
-                clear pmod trial
+            for k = 1:numel(pmod_k)
+                cond_struct{k}.pmod = pmod_k{k};
+            end
 
-            % get design matrix and plot
-            
             if LaBGAS_options.display.plotdesign
-                
-                ons_durs_int = cell(1,size(DSGN.pmods{run},2));
-                pmods_raw = cell(1,size(DSGN.pmods{run},2));
-                pmods_demean_run = cell(1,size(DSGN.pmods{run},2));
-                pmods_demean_cond = cell(1,size(DSGN.pmods{run},2));
-                    for cond = 1:size(DSGN.pmods{run},2)
-                            ons_durs_int{cond}(:,1) = cond_struct{cond}.onset{1};
-                            ons_durs_int{cond}(:,2) = cond_struct{cond}.duration{1};
-                            pmods_raw{cond}(:,1) = cond_struct{cond}.pmod.param{1};
-                            pmods_demean_run{cond}(:,1) = pmod_demean_run_struct{cond}.pmod.param{1};
-                            pmods_demean_cond{cond}(:,1) = pmod_demean_cond_struct{cond}.pmod.param{1};
-                    end
+                f2 = LaBGAScore_firstlevel_plot_pmods(ons_durs, DSGN.conditions{run}, pmod_info, DSGN.tr, nii_hdr.tdim, hrf_name, ...
+                    [derivsubjs{sub},' ',subjrundirnames{run}], ...
+                    fullfile(runmodeldir,['design_',LaBGAS_options.pmods.pmod_type,'_',derivsubjs{sub},'_',subjrundirnames{run},'.png']));
+                clear f2
+            end
 
-                    clear cond
+            clear k pmod_k pmod_info
 
-                    switch LaBGAS_options.pmods.pmod_type
-                        case 'parametric_singleregressor'
-                            [X_pmod_raw,~,~,hrf_pmod_raw] = onsets2fmridesign(ons_durs_int,DSGN.tr,nii_hdr.tdim .*DSGN.tr, hrf_name,'parametric_singleregressor',pmods_raw);
-
-                            f2 = figure;
-
-                            colors = get(gcf, 'DefaultAxesColorOrder');
-                            colors = mat2cell(colors, ones(size(colors, 1), 1), 3);
-
-                            subplot(2,1,1);
-                            plot_matrix_cols(zscore(X_pmod_raw(:,1:end-1)),'horizontal',[],colors,3,[0 nii_hdr.tdim]);
-                            ax1 = gca;
-                            ax1.TickLabelInterpreter = 'none';
-                            ax1.YTick = [1:size(DSGN.pmods{run},2)];
-                            ax1.YTickLabel = DSGN.pmods{run};
-                            ax1.YLabel.String = 'condition';
-                            ax1.YLabel.FontSize = 12;
-                            ax1.YLabel.FontWeight = 'bold';
-                            ax1.XLabel.String = ['#volume (TR = ',num2str(DSGN.tr),' sec)']; 
-                            ax1.XLabel.FontSize = 12;
-                            ax1.XLabel.FontWeight = 'bold';
-                            ax1.XLim = [0 (nii_hdr.tdim + 2)];
-                            ax1.FontSize = 11;
-                            ax1.Title.String = 'Predicted activity';
-                            ax1.Title.FontSize = 14;
-                            ax1.Title.FontWeight = 'bold';
-                            ax1.TitleHorizontalAlignment = 'left';
-
-                            subplot(2,1,2);
-                            imagesc(zscore(X_pmod_raw(:,1:end-1)));
-                            colorbar
-                            ax2 = gca;
-                            ax2.TickLabelInterpreter = 'none';
-                            ax2.XTick = [1:size(DSGN.pmods{run},2)];
-                            ax2.XTickLabel = (DSGN.pmods{run});
-                            ax2.XTickLabelRotation = 45;
-                            ax2.XLabel.String = 'condition';
-                            ax2.XLabel.FontSize = 12;
-                            ax2.XLabel.FontWeight = 'bold';
-                            ax2.YLabel.String = ['#volume (TR = ',num2str(DSGN.tr),' sec)']; 
-                            ax2.YLabel.FontSize = 12;
-                            ax2.YLabel.FontWeight = 'bold';
-                            ax2.FontSize = 11;
-                            ax2.Title.FontSize = 14;
-                            ax2.Title.String = 'Design matrix';
-                            ax2.Title.FontWeight = 'bold';
-                            ax2.TitleHorizontalAlignment = 'left';
-
-                            sgtitle([derivsubjs{sub},' ',subjrundirnames{run}],'Color','red','FontSize',18, 'FontWeight','bold');
-
-                            % size the canvas explicitly rather than relying on 'maximized', which is a
-                            % no-op without a window manager: headless the figure stays at MATLAB's
-                            % default 560x420 and the design panels come out cramped, with point-based
-                            % fonts rendering relatively too large. Called here, after all plotting, as
-                            % plugin_set_figure_size requires.
-                            plugin_set_figure_size('fig', f2);
-
-                            print(f2,fullfile(runmodeldir,['design_',LaBGAS_options.pmods.pmod_type,'_',derivsubjs{sub},'_',subjrundirnames{run},'.png']),'-dpng','-r300');
-
-                            clear f2 ax1 ax2
-
-                        case 'parametric_standard'
-                            [X_unmod,delta_unmod,delta_hires_unmod,hrf_unmod] = onsets2fmridesign(ons_durs_int,DSGN.tr,nii_hdr.tdim .*DSGN.tr, hrf_name);  
-                            [X_pmod_run,delta,delta_hires,hrf_pmod] = onsets2fmridesign(ons_durs_int,DSGN.tr,nii_hdr.tdim .*DSGN.tr, hrf_name,'parametric_singleregressor',pmods_demean_cond); % unclear what to add as first column in matrix following 'parametric_standard' option
-
-                            f2 = figure;
-
-                            colors = get(gcf, 'DefaultAxesColorOrder');
-                            colors = mat2cell(colors, ones(size(colors, 1), 1), 3);
-
-                            subplot(2,2,[1 2]);
-                            l1 = plot_matrix_cols(zscore(X_unmod(:,1:end-1)),'horizontal',[],colors,3,[0 nii_hdr.tdim]);
-                            ax1 = gca;
-                            ax1.TickLabelInterpreter = 'none';
-                            ax1.YTick = [1:size(DSGN.pmods{run},2)];
-                            ax1.YTickLabel = DSGN.conditions{run}(1:size(DSGN.pmods{run},2));
-                            ax1.YLabel.String = 'condition';
-                            ax1.YLabel.FontSize = 12;
-                            ax1.YLabel.FontWeight = 'bold';
-                            ax1.XLabel.String = ['#volume (TR = ',num2str(DSGN.tr),' sec)']; 
-                            ax1.XLabel.FontSize = 12;
-                            ax1.XLabel.FontWeight = 'bold';
-                            ax1.XLim = [0 (nii_hdr.tdim + 2)];
-                            ax1.FontSize = 11;
-                            ax1.Title.String = 'Predicted activity';
-                            ax1.Title.FontSize = 14;
-                            ax1.Title.FontWeight = 'bold';
-                            ax1.TitleHorizontalAlignment = 'left';
-
-                            hold on
-
-                            l2 = plot_matrix_cols(zscore(X_pmod_run(:,1:end-1)),'horizontal',[],colors,1.5,[0 nii_hdr.tdim]);
-                             for line = 1:size(l2,2)
-                                 l2(line).LineStyle = '--';
-                             end
-
-                            hold off
-
-                            subplot(2,2,3);
-                            imagesc(zscore(X_unmod(:,1:end-1)));
-                            colorbar
-                            ax2 = gca;
-                            ax2.TickLabelInterpreter = 'none';
-                            ax2.XTick = [1:size(DSGN.pmods{run},2)];
-                            ax2.XTickLabel = DSGN.conditions{run}(1:size(DSGN.pmods{run},2));
-                            ax2.XTickLabelRotation = 45;
-                            ax2.XLabel.String = 'condition';
-                            ax2.XLabel.FontSize = 12;
-                            ax2.XLabel.FontWeight = 'bold';
-                            ax2.YLabel.String = ['#volume (TR = ',num2str(DSGN.tr),' sec)']; 
-                            ax2.YLabel.FontSize = 12;
-                            ax2.YLabel.FontWeight = 'bold';
-                            ax2.FontSize = 11;
-                            ax2.Title.FontSize = 14;
-                            ax2.Title.String = 'Design matrix unmodulated';
-                            ax2.Title.FontWeight = 'bold';
-                            ax2.TitleHorizontalAlignment = 'left';
-
-                            subplot(2,2,4);
-                            imagesc(zscore(X_pmod_run(:,1:end-1)));
-                            colorbar
-                            ax3 = gca;
-                            ax3.TickLabelInterpreter = 'none';
-                            ax3.XTick = [1:size(DSGN.pmods{run},2)];
-                            ax3.XTickLabel = DSGN.pmods{run};
-                            ax3.XTickLabelRotation = 45;
-                            ax3.XLabel.String = 'condition';
-                            ax3.XLabel.FontSize = 12;
-                            ax3.XLabel.FontWeight = 'bold';
-                            ax3.YLabel.String = ['#volume (TR = ',num2str(DSGN.tr),' sec)']; 
-                            ax3.YLabel.FontSize = 12;
-                            ax3.YLabel.FontWeight = 'bold';
-                            ax3.FontSize = 11;
-                            ax3.Title.FontSize = 14;
-                            ax3.Title.String = 'Design matrix modulated';
-                            ax3.Title.FontWeight = 'bold';
-                            ax3.TitleHorizontalAlignment = 'left';
-
-                            sgtitle([derivsubjs{sub},' ',subjrundirnames{run}],'Color','red','FontSize',18, 'FontWeight','bold');
-
-                            % size the canvas explicitly rather than relying on 'maximized', which is a
-                            % no-op without a window manager: headless the figure stays at MATLAB's
-                            % default 560x420 and the design panels come out cramped, with point-based
-                            % fonts rendering relatively too large. Called here, after all plotting, as
-                            % plugin_set_figure_size requires.
-                            plugin_set_figure_size('fig', f2);
-
-                            print(f2,fullfile(runmodeldir,['design_',LaBGAS_options.pmods.pmod_type,'_',derivsubjs{sub},'_',subjrundirnames{run},'.png']),'-dpng','-r300');
-
-                            clear f2 ax1 ax2 ax3 l1 l2
-
-                        otherwise
-                            error('\nInvalid LaBGAS_options.pmods.pmod_type option %s specified in <study_name>_firstlevel_<mx>_s1_options_dsgn_struct, please check before proceeding',LaBGAS_options.pmods.pmod_type)
-                    
-                    end % switch pmod_type
-                    
-            end % if loop plotdesign
-                
         end % if loop pmods
 
         

@@ -92,7 +92,7 @@ an `exist` guard:
 
 - `s2` checks `if ~exist('DSGN','var')` and runs `s1` itself when the design structure is
   not already in the workspace
-  ([`s2:132`](LaBGAScore_firstlevel_s2_fit_model.m#L132)).
+  ([`s2:133`](LaBGAScore_firstlevel_s2_fit_model.m#L133)).
 - `s1` (and `s1a`, `s1b`) call
   [`prep/LaBGAScore_prep_s0_define_directories.m`](../prep/LaBGAScore_prep_s0_define_directories.m),
   which derives `rootdir`, `BIDSdir`, `derivdir`, `codedir`, `spmrootdir` and the subject
@@ -151,10 +151,11 @@ Required only if your design has parametric modulators. See
 
 | Field | Default | Meaning |
 |---|---|---|
-| `pmod_polynom` | `1` | Polynomial expansion of the modulator; 2 or 3 for quadratic/cubic (mind orthogonalization) |
-| `pmod_name` | `'rating'` | Column name of the modulator in the `events.tsv` files |
-| `pmod_ortho_off` | `false` | `true` demeans modulators per condition, bypassing SPM's serial orthogonalization. Set it when you have more than one modulator per condition |
-| `pmod_type` | `'parametric_standard'` | `'parametric_standard'` gives each condition an unmodulated *and* a modulated regressor; `'parametric_singleregressor'` gives only the modulated one. Both are options of [`onsets2fmridesign`](https://github.com/canlab/CanlabCore/blob/master/CanlabCore/Model_building_tools/onsets2fmridesign.m) |
+| `pmod_polynom` | `1` | Polynomial expansion of the modulator; 2 or 3 for quadratic/cubic. SPM orthogonalises each power on the lower ones. Not combinable with `pmod_ortho_off` |
+| `pmod_name` | `'rating'` | Column of the modulator in the `events.tsv` files. A cell array, e.g. `{'level','rating'}`, gives several modulators per condition, entered in that order |
+| `pmod_ortho_off` | `false` | `false`: SPM centres each modulator per condition and orthogonalises several serially. `true`: no orthogonalisation; the modulators are centred per condition by LaBGAS and `s2` sets `DSGN.orth_off`, which applies to every condition and to time modulation |
+| `pmod_type` | `'parametric_standard'` | The only model SPM fits: an unmodulated regressor plus one modulated regressor per modulator. `'parametric_singleregressor'` errors (it used to change only the design plot) |
+| `pmod_scaling` | `'raw'` | `'raw'`, `'zscore_cond'` (within condition) or `'zscore_run'` (across the modulated conditions of a run). See [Scaling](#scaling) |
 
 ### `LaBGAS_options.display`
 
@@ -209,9 +210,14 @@ DSGN.contrasts{c} = {{'.*liking_sucrose'}};     % modulated regressor only
 ```
 
 `\s[^x]` matches a single whitespace *not* followed by `x`, which selects the unmodulated
-regressor and excludes the `sucrose x liking_sucrose` interaction term SPM generates for
-the parametric modulator. A two-element cell array gives a difference contrast, weighted
-`[1 -1]`.
+regressor `sucrose *bf(1)` and excludes the modulated `sucrose xliking_sucrose^1*bf(1)`
+(CANlab appends a space to every condition name). A two-element cell array gives a
+difference contrast, weighted `[1 -1]`.
+
+In a design with parametric modulators a bare `'.*sucrose.*'` matches **both** regressors,
+so the contrast silently sums the unmodulated and modulated betas. The same happens when a
+modulator's name contains another condition's name, e.g. a modulator `vas_rating` and a
+condition `rating`.
 
 ## Contrast order is a cross-repo contract
 
@@ -260,23 +266,73 @@ The proportion of volumes flagged as spikes is reported per run, with a warning 
 
 ## Parametric modulators
 
-Supply `DSGN.pmods` (one cell per session, one cell per condition) and set
-`LaBGAS_options.pmods`. `s2` reads the modulator column named by `pmod_name` from each
-`events.tsv`, and computes three versions of it:
+Supply `DSGN.pmods` and set `LaBGAS_options.pmods`. `DSGN.pmods` has one cell per run, and
+within it one cell per condition, matched **by position** to the first conditions in
+`DSGN.conditions`. Each cell holds the modulator's name, or a cell array of names when
+`pmod_name` lists several columns:
 
-- **raw**;
-- **demeaned per run** — useful in some designs, and unlike SPM's behaviour;
-- **demeaned per condition** — what SPM does internally.
+```matlab
+LaBGAS_options.pmods.pmod_name = 'rating';
+c=0; c=c+1; DSGN.pmods{c} = {'liking_sucrose' 'liking_water'};   % conditions 1 and 2 of run 1
 
-Which one enters the model follows from `pmod_type` and `pmod_ortho_off`. SPM serially
-orthogonalizes multiple modulators within a condition, which is rarely what you want with
-more than one modulator per condition; setting `pmod_ortho_off = true` sets `orth = 0` and
-uses the per-condition demeaned values instead. Background:
+LaBGAS_options.pmods.pmod_name = {'level','rating'};
+c=0; c=c+1; DSGN.pmods{c} = {{'level','rating'}};                % two modulators on condition 1
+```
+
+These are names, not the MAT-file names CANlab's documentation describes: LaBGAS writes the
+modulator values into each condition's `.mat` file.
+[`functions/LaBGAScore_firstlevel_pmods.m`](functions/LaBGAScore_firstlevel_pmods.m), shared
+by `s2` and both branches of `s2a`, builds them; its help text is the reference.
+
+### What SPM does with them
+
+`canlab_glm_subject_levels_old` passes the values to SPM, which builds, per condition,
+`[ones, P1, P2, …]` and, unless orthogonalisation is off, runs it through `spm_orth`:
+
+- **One modulator:** it is mean-centred per condition. The unmodulated regressor then models
+  the response at the condition's mean modulator value, and the modulated one the slope.
+- **Several modulators:** serial Gram-Schmidt, left to right. The **last** modulator keeps
+  only its unique variance, so its beta is the partial effect. The **first** absorbs the
+  variance it shares with the others, so its beta is the total effect. Order them
+  accordingly: `{'level','rating'}` estimates the total effect of level and the effect of
+  rating beyond level.
+- **`pmod_ortho_off = true`:** SPM neither orthogonalises nor centres. LaBGAS then centres every
+  modulator per condition itself and sets `DSGN.orth_off`, so every beta is a partial effect.
+  Setting `DSGN.orth_off` by hand, without `pmod_ortho_off`, is caught and converted: SPM
+  would otherwise receive uncentred values and the unmodulated regressor would model the
+  response at a modulator value of zero.
+
+SPM names the regressors `<condition> *bf(1)` (unmodulated) and
+`<condition> x<name>^1*bf(1)` (modulated); the space comes from CANlab. Pick modulator names
+that occur in no condition name, and see [the contrast idiom](#the-contrast-matching-idiom).
+
+### Scaling
+
+The scaling only changes the modulated betas: with `'zscore_*'`, the beta equals the raw beta
+multiplied by the modulator's SD. With `'raw'` the beta is in response per unit (e.g. per VAS
+point), and its standard error grows as the modulator's spread shrinks. Subjects whose
+ratings barely vary then contribute very large, noisy betas that dominate an unweighted group
+test. Z-scoring equalises that precision across subjects, at the cost of absolute units.
+`'zscore_run'` keeps one unit across the modulated conditions of a run, which matters when
+slopes are compared between conditions.
+
+### Guards
+
+`LaBGAScore_firstlevel_pmods` errors on a missing events column, on a NaN (or `n/a`)
+modulator value in a modulated condition (SPM would turn the whole condition into NaN), on
+`pmod_ortho_off` with `pmod_polynom > 1`, and on `'parametric_singleregressor'`. A modulator
+without variance in a condition gives an all-zero regressor, so contrasts on it are not
+estimable for that run: this is a warning, and
+`<DSGN.modeldir>/pmod_summary.tsv` lists n, mean, SD and number of distinct values per
+subject, run, condition and modulator, to base second-level exclusions on. A modulator name that
+contains a condition name also warns.
+
+Design plots for the modulated design (`design_parametric_standard_*.png`) show each
+modulated condition's unmodulated and modulated regressors as SPM enters them. Background:
 [Bob Spunt on parametric modulation](https://www.bobspunt.com/resources/teaching/single-subject-analysis/parametric-modulation/),
-the [MRC CBU wiki](https://imaging.mrc-cbu.cam.ac.uk/imaging/ParametricModulations), and
-`help onsets2fmridesign`.
-
-Design plots for the modulated design are written alongside the unmodulated ones.
+the [MRC CBU wiki](https://imaging.mrc-cbu.cam.ac.uk/imaging/ParametricModulations).
+Before 2026-12-23 `pmod_ortho_off` and `pmod_type` changed only the design plot — see
+[`VALIDATION.md`](VALIDATION.md#parametric-modulators).
 
 ## Single-trial models
 
@@ -303,7 +359,7 @@ derivatives/fmriprep/sub-xx/func/
 │       ├── noise_regs.mat                the R matrix described above
 │       ├── <condition>.mat               onsets, durations, pmods per condition
 │       ├── design_sub-xx_run-1.png       design matrix plot
-│       └── design_<pmod_type>_sub-xx_run-1.png
+│       └── design_<pmod_type>_sub-xx_run-1.png   modulated conditions, if any
 └── run-2/ …
 ```
 
@@ -311,6 +367,7 @@ In the **firstlevel** subdataset, per subject:
 
 ```
 firstlevel/<model>/
+├── pmod_summary.tsv                          modulator n/mean/SD per subject x run x condition
 ├── sub-xx/
 │   ├── SPM.mat
 │   ├── beta_*.nii, con_*.nii, spmT_*.nii     con_000N order = DSGN.contrasts order
@@ -385,6 +442,9 @@ directory, and run again.
 | Function | Role |
 |---|---|
 | `canlab_glm_subject_levels_old.m`, `canlab_glm_subject_levels_run1subject_old.m` | Vendored copies of older CANlab functions, called by `s2`/`s2a` |
+| [`LaBGAScore_firstlevel_pmods.m`](functions/LaBGAScore_firstlevel_pmods.m) | Builds one run's parametric modulators as they will enter SPM, with the guards above; called by `s2`/`s2a` |
+| [`LaBGAScore_firstlevel_match_conditions.m`](functions/LaBGAScore_firstlevel_match_conditions.m) | Maps trial types onto conditions (a condition collects every trial type its name contains) and errors when a trial matches two conditions; called by `s2`/`s2a` |
+| [`LaBGAScore_firstlevel_plot_pmods.m`](functions/LaBGAScore_firstlevel_plot_pmods.m) | Design plot of the modulated conditions; called by `s2`/`s2a` |
 | [`LaBGAScore_firstlevel_find_events.m`](functions/LaBGAScore_firstlevel_find_events.m) | Resolves one run's `events.tsv` by BIDS inheritance (run-specific file first, then up to the dataset root); called by `s2`/`s2a` and the motion diagnostic |
 | [`LaBGAScore_firstlevel_task_motion_diagnostics.m`](functions/LaBGAScore_firstlevel_task_motion_diagnostics.m) | Is head motion task-locked, consistently across subjects, and how far can it displace each contrast? |
 | [`LaBGAScore_firstlevel_refit_motion_comparison.m`](functions/LaBGAScore_firstlevel_refit_motion_comparison.m) | Does an already-fitted model need refitting with corrected motion regressors? |
@@ -392,7 +452,7 @@ directory, and run again.
 `s2`/`s2a` call the `_old` version deliberately. The current
 [`canlab_glm_subject_levels.m`](https://github.com/canlab/CanlabCore/blob/master/CanlabCore/GLM_Batch_tools/canlab_glm_subject_levels.m)
 changed how missing onset and duration files are handled, and errors out on the way these
-scripts write them ([`s2:942`](LaBGAScore_firstlevel_s2_fit_model.m#L942)). Keep the call
+scripts write them ([`s2:834`](LaBGAScore_firstlevel_s2_fit_model.m#L834)). Keep the call
 pointed at the vendored copy unless you have re-tested against the current upstream one.
 
 ### The two motion tools
@@ -481,5 +541,9 @@ side-effect-free script.
   ```
   `checkcode` catches parse errors but not undefined variables, missing functions, or wrong
   indexing — the defect classes that actually occur here. Read the code path.
+- **Study copies older than 2026-12-23** ignore `pmod_ortho_off` and `pmod_type` in the fit,
+  and pass NaN modulator values to SPM — see
+  [`VALIDATION.md`](VALIDATION.md#parametric-modulators). Models with one modulator per
+  condition and default options are fitted correctly.
 - **Study copies older than 2026-09-02** can fail to run (parametric modulators in `s2`,
   `subjs2analyze` in `s2a`) — see [`VALIDATION.md`](VALIDATION.md#known-limitations-defects-fixed-on-2026-09-02).
