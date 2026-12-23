@@ -287,7 +287,7 @@ Setting `DSGN.singletrials` (a cell per session, a logical per condition) or
 CanlabCore.
 
 These per-trial `con_*` images are what
-`prep_3f_create_fmri_data_single_trial_object.m` consumes in the second-level fork, feeding
+`prep_3f_create_st_object.m` consumes in the second-level fork, feeding
 the single-trial/runwise MVPA and mediation analyses.
 
 ## What lands on disk

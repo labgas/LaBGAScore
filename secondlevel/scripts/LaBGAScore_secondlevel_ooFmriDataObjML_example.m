@@ -23,7 +23,8 @@
 %
 % Tutorial: https://canlab.github.io/_pages/canlab_pipelines_walkthrough/estimateBestRegionPerformance.html
 % Method also implemented in
-% https://github.com/labgas/CANlab_help_examples/blob/master/Second_level_analysis_template_scripts/core_scripts_to_run_without_modifying/c2f_run_MVPA_regression_single_trial.m,
+% c2f v6.2 (the last version with the ooFmriDataObjML branch, removed in v7.0):
+% https://github.com/labgas/CANlab_help_examples/blob/2e4118386c89c0109185c85d76acda39845106a6/Second_level_analysis_template_scripts/core_scripts_to_run_without_modifying/c2f_run_MVPA_regression_single_trial.m,
 % including some more info as well
 %
 % This script does not run standalone: it assumes fmri_dat,

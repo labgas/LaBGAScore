@@ -3,7 +3,7 @@
 > **Generated file — do not edit.** Regenerate with
 > `LaBGAScore_dep_report('/data/master_github_repos/LaBGAScore')`
 > (see `clean/LaBGAScore_dep_report.m` in LaBGAScore).
-> Generated 2026-12-17 by MATLAB 2021a.
+> Generated 2026-12-23 by MATLAB 2021a.
 
 This document records which **external** functions each file calls and which
 repository those live in. Calls that resolve back into this repository, and
@@ -32,7 +32,11 @@ than guessed:
 | Script | Domain | Depends on | Direct calls | Caveats |
 |---|---|---|---:|---:|
 | `LaBGAScore_atlas_binary_mask_from_atlas` | atlas_mask_tools | CANlab_help_examples, CanlabCore | 7 | 5 |
+| `LaBGAScore_atlas_insula_quabs2026` | atlas_mask_tools | CanlabCore, spm12 | 8 | 3 |
+| `LaBGAScore_atlas_insula_quabs2026_vs_canlab2024` | atlas_mask_tools | CanlabCore | 1 | 0 |
 | `LaBGAScore_atlas_rois_from_atlas` | atlas_mask_tools | CANlab_help_examples, CanlabCore | 12 | 5 |
+| `LaBGAScore_insula_quabs2026_overlap` | atlas_mask_tools | CanlabCore, spm12 | 10 | 2 |
+| `LaBGAScore_insula_quabs2026_viewer` | atlas_mask_tools | CanlabCore | 2 | 0 |
 | `LaBGAScore_check_all_scripts` | clean | — | 0 | 0 |
 | `LaBGAScore_check_display` | clean | — | 0 | 0 |
 | `LaBGAScore_clean_gzip_all_nii` | clean | — | 0 | 0 |
@@ -58,7 +62,7 @@ than guessed:
 | `control_use_before_def_guard` | clean | — | 0 | 0 |
 | `run_dep_map_control` | clean | — | 0 | 0 |
 | `LaBGAScore_cosmomvpa_searchlight_rsa` | cosmomvpa | CANlab_help_examples, CanlabCore, CoSMoMVPA | 25 | 1 |
-| `LaBGAScore_decoding_SVM_between_subjects` | decoding_toolbox | CANlab_help_examples, CanlabCore, ComBatHarmonization, spm12 | 9 | 1 |
+| `LaBGAScore_decoding_SVM_between_subjects` | decoding_toolbox | CANlab_help_examples, CanlabCore, ComBatHarmonization, spm12 | 12 | 2 |
 | `LaBGAScore_decoding_template_xclass_acc` | decoding_toolbox | CANlab_help_examples, CanlabCore, spm12 | 12 | 4 |
 | `LaBGAScore_export_scaled_contrasts` | decoding_toolbox | — | 0 | 0 |
 | `DWI2SMI` | dwi | SMI | 1 | 0 |
@@ -212,8 +216,8 @@ than guessed:
 
 | Repository | Call edges | Distinct functions |
 |---|---:|---:|
-| CanlabCore | 758 | 76 |
-| spm12 | 208 | 33 |
+| CanlabCore | 773 | 78 |
+| spm12 | 231 | 35 |
 | ooFmriDataObjML | 18 | 11 |
 | osprey | 16 | 8 |
 | CoSMoMVPA | 15 | 15 |
@@ -244,6 +248,32 @@ than guessed:
 - `select_atlas_subset` *(@atlas)*
 - `threshold` *(@atlas)* — `dotcall`, 5 candidates
 
+### `LaBGAScore_atlas_insula_quabs2026`
+
+`atlas_mask_tools/insula_quabs2026/LaBGAScore_atlas_insula_quabs2026.m`
+
+**CanlabCore**
+
+- `atlas` *(@atlas)*
+- `num_regions` *(@atlas)*
+
+**spm12**
+
+- `base64encode` *(@gifti)* — `dotcall`
+- `dim` *(@file_array)* — `dotcall`, 2 candidates
+- `spm_read_vols` — `ambiguous_within_repo`, 2 candidates
+- `spm_type` — `ambiguous_within_repo`, 2 candidates
+- `spm_vol` — `ambiguous_within_repo`, 2 candidates
+- `spm_write_vol` — `ambiguous_within_repo`, 3 candidates
+
+### `LaBGAScore_atlas_insula_quabs2026_vs_canlab2024`
+
+`atlas_mask_tools/insula_quabs2026/LaBGAScore_atlas_insula_quabs2026_vs_canlab2024.m`
+
+**CanlabCore**
+
+- `load_atlas`
+
 ### `LaBGAScore_atlas_rois_from_atlas`
 
 `atlas_mask_tools/LaBGAScore_atlas_rois_from_atlas.m`
@@ -265,6 +295,35 @@ than guessed:
 - `select_atlas_subset` *(@atlas)*
 - `threshold` *(@atlas)* — `dotcall`, 5 candidates
 - `title_montage` *(@fmridisplay)*
+
+### `LaBGAScore_insula_quabs2026_overlap`
+
+`atlas_mask_tools/insula_quabs2026/LaBGAScore_insula_quabs2026_overlap.m`
+
+**CanlabCore**
+
+- `fmri_data` *(@fmri_data)*
+- `get_wh_image` *(@image_vector)*
+- `num_regions` *(@atlas)*
+- `reconstruct_image` *(@fmri_surface_data)* — `ambiguous_within_repo`, 2 candidates
+- `region2atlas` *(@region)*
+
+**spm12**
+
+- `dim` *(@file_array)* — `dotcall`, 2 candidates
+- `spm_read_vols` — `ambiguous_within_repo`, 2 candidates
+- `spm_type` — `ambiguous_within_repo`, 2 candidates
+- `spm_vol` — `ambiguous_within_repo`, 2 candidates
+- `spm_write_vol` — `ambiguous_within_repo`, 3 candidates
+
+### `LaBGAScore_insula_quabs2026_viewer`
+
+`atlas_mask_tools/insula_quabs2026/LaBGAScore_insula_quabs2026_viewer.m`
+
+**CanlabCore**
+
+- `get_wh_image` *(@image_vector)*
+- `region2atlas` *(@region)*
 
 ### `LaBGAScore_check_all_scripts`
 
@@ -462,8 +521,11 @@ No external dependencies.
 
 **CanlabCore**
 
+- `fmri_data` *(@fmri_data)*
 - `fmri_mask_image` *(@fmri_mask_image)*
 - `load_atlas`
+- `predict` *(@fmri_data)* — `ambiguous`
+- `resample_space` *(@image_vector)* — `ambiguous_within_repo`, 2 candidates
 - `searchlight` *(@image_vector)* — `dotcall`
 
 **ComBatHarmonization**

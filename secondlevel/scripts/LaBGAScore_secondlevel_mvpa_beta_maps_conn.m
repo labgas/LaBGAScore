@@ -98,7 +98,8 @@
 % documentation for the following scripts in the CANlab_help_examples
 % Github repo (LaBGAS fork)
 %   <https://github.com/labgas/CANlab_help_examples/blob/master/Second_level_analysis_template_scripts/core_scripts_to_run_without_modifying/prep_3a_run_second_level_regression_and_save.m>
-%   <https://github.com/labgas/CANlab_help_examples/blob/master/Second_level_analysis_template_scripts/core_scripts_to_run_without_modifying/c2f_run_MVPA_regression_single_trial.m>
+%   <https://github.com/labgas/CANlab_help_examples/blob/2e4118386c89c0109185c85d76acda39845106a6/Second_level_analysis_template_scripts/core_scripts_to_run_without_modifying/c2f_run_MVPA_regression_single_trial.m>
+%   (c2f v6.2, whose oofmridataobj/predict options this script follows; v7 replaced them)
 %
 %
 % -------------------------------------------------------------------------
